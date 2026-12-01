@@ -154,3 +154,115 @@ def test_run_stops_if_an_item_has_no_order(tmp_path):
         assert "Check failed" in str(error)
     else:
         raise AssertionError("run() should have stopped")
+
+
+def test_malformed_timestamp_is_coerced_and_counted():
+    orders = make_orders()
+    orders.loc[0, "order_purchase_timestamp"] = "2018-13-45 10:00:00"   # month 13, day 45
+    stats = {}
+
+    out = clean_eda.clean_orders(orders, make_customers(), stats).set_index("order_id")
+
+    assert pd.isna(out.loc["o1", "purchase_ts"])
+    assert pd.isna(out.loc["o1", "purchase_date"])
+    assert stats["date_parse_failures"]["order_purchase_timestamp"] == 1
+    # the valid values in the same column are not counted as failures
+    assert stats["date_parse_failures"]["order_approved_at"] == 0
+
+
+def test_invalid_price_and_freight_are_coerced_and_counted():
+    items = make_items().astype({"price": object, "freight_value": object})
+    items.loc[0, "price"] = "abc"
+    items.loc[1, "freight_value"] = "free"
+    stats = {}
+
+    out = clean_eda.build_order_items(items, clean_eda.clean_products(
+        make_products(), make_translation()), stats)
+
+    assert pd.isna(out.loc[0, "price"])
+    assert pd.isna(out.loc[1, "freight_value"])
+    assert stats["number_parse_failures"] == {"price": 1, "freight_value": 1}
+
+
+def test_exact_duplicate_order_row_is_removed_and_counted(tmp_path):
+    write_raw_files(tmp_path / "raw")
+    orders = make_orders()
+    orders = pd.concat([orders, orders.iloc[[0]]], ignore_index=True)   # exact copy of o1
+    orders.to_csv(tmp_path / "raw" / "olist_orders_dataset.csv", index=False)
+
+    report = clean_eda.run(tmp_path / "raw", tmp_path / "out")
+
+    assert report["orders_input_rows"] == 5
+    assert report["orders_exact_duplicates_removed"] == 1
+    assert report["orders_output_rows"] == 4
+    assert (tmp_path / "out" / "cleaning_report.json").exists()
+
+
+def test_repeated_order_key_with_different_content_stops(tmp_path):
+    write_raw_files(tmp_path / "raw")
+    orders = make_orders()
+    changed = orders.iloc[[0]].copy()
+    changed["order_status"] = "canceled"   # same order_id, different content
+    orders = pd.concat([orders, changed], ignore_index=True)
+    orders.to_csv(tmp_path / "raw" / "olist_orders_dataset.csv", index=False)
+
+    try:
+        clean_eda.run(tmp_path / "raw", tmp_path / "out")
+    except ValueError as error:
+        assert "repeat a key with different content" in str(error)
+    else:
+        raise AssertionError("run() should have stopped")
+
+
+def test_purchase_and_delivery_on_same_calendar_date():
+    orders = make_orders()
+    orders.loc[0, "order_purchase_timestamp"] = "2018-01-05 08:00:00"
+    orders.loc[0, "order_delivered_customer_date"] = "2018-01-05 18:00:00"
+
+    out = clean_eda.clean_orders(orders, make_customers()).set_index("order_id")
+
+    assert out.loc["o1", "purchase_date"] == "2018-01-05"
+    assert out.loc["o1", "delivered_date"] == "2018-01-05"
+    assert out.loc["o1", "purchase_date"] == out.loc["o1", "delivered_date"]
+
+
+def test_item_with_unknown_product_gets_unknown_category_without_crash():
+    items = make_items()
+    items.loc[0, "product_id"] = "p999"   # not in olist_products
+    stats = {}
+
+    out = clean_eda.build_order_items(items, clean_eda.clean_products(
+        make_products(), make_translation()), stats)
+
+    row = out.iloc[0]
+    assert row["product_category_name_english"] == "unknown"
+    assert pd.isna(row["product_weight_g"])          # no product data, stays empty
+    assert stats["items_unmatched_product"] == 1
+
+
+def test_null_price_and_freight_are_preserved(tmp_path):
+    items = make_items()
+    items.loc[0, "price"] = None
+    items.loc[2, "freight_value"] = None
+    write_raw_files(tmp_path / "raw")
+    items.to_csv(tmp_path / "raw" / "olist_order_items_dataset.csv", index=False)
+
+    report = clean_eda.run(tmp_path / "raw", tmp_path / "out")
+
+    saved = pd.read_csv(tmp_path / "out" / "order_items_clean.csv")
+    assert len(saved) == 4                          # no row dropped
+    assert saved["price"].isna().sum() == 1
+    assert saved["freight_value"].isna().sum() == 1
+    assert report["items_null_price_or_freight"] == 2
+
+
+def test_order_without_customer_row_is_kept_and_counted():
+    customers = make_customers()
+    customers = customers[customers["customer_id"] != "c1"]   # o1 has no customer row
+    stats = {}
+
+    out = clean_eda.clean_orders(make_orders(), customers, stats).set_index("order_id")
+
+    assert len(out) == 4
+    assert pd.isna(out.loc["o1", "customer_state"])
+    assert stats["orders_without_customer_row"] == 1
