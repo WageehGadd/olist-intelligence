@@ -1,0 +1,113 @@
+{
+  "fixture_status": "SYNTHETIC ONLY — not a verified dataset result",
+  "description": "Invented values for template preview and UI tests. They are not Olist results, not model performance, and contain no authentic rows or identifiers.",
+  "common": {
+    "data_state": "ready",
+    "message": null,
+    "asset_prefix": "static"
+  },
+  "pages": {
+    "overview": {
+      "period": "all",
+      "kpis": {
+        "orders_total": {"value": 1000, "unit": "orders", "population": "all orders", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "customers_unique": {"value": 900, "unit": "customers", "population": "all customers", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "delivered_orders": {"value": 950, "unit": "orders", "population": "delivered orders", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "item_value_delivered": {"value": 1000.00, "unit": "BRL", "population": "delivered order items", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "freight_charged_delivered": {"value": 200.00, "unit": "BRL", "population": "delivered order items", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "delivered_item_value_plus_freight": {"value": 1200.00, "unit": "BRL", "population": "delivered order items", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "delay_rate_calendar": {"value": 0.12, "unit": "fraction", "population": "eligible delivered orders", "numerator_count": 3, "denominator_count": 25, "definition_version": "v1"},
+        "eligible_late_orders": {"value": 3, "unit": "orders", "population": "eligible delivered orders", "numerator_count": null, "denominator_count": null, "definition_version": "v1"}
+      }
+    },
+    "sales": {
+      "period": "all",
+      "category_item_value": {
+        "definition_version": "v1",
+        "series": [
+          {"period": "all", "category_name": "synthetic category a", "item_value_brl": 400.00, "definition_version": "v1"},
+          {"period": "all", "category_name": "synthetic category b", "item_value_brl": 300.00, "definition_version": "v1"},
+          {"period": "all", "category_name": "synthetic category c", "item_value_brl": 200.00, "definition_version": "v1"},
+          {"period": "all", "category_name": "unknown", "item_value_brl": 100.00, "definition_version": "v1"},
+          {"period": "2018-01", "category_name": "synthetic category a", "item_value_brl": 150.00, "definition_version": "v1"},
+          {"period": "2018-01", "category_name": "synthetic category b", "item_value_brl": 50.00, "definition_version": "v1"}
+        ]
+      },
+      "category_item_counts": {
+        "definition_version": "v1",
+        "series": [
+          {"category_name": "synthetic category a", "item_count": 12, "population": "delivered_order_items", "definition_version": "v1"},
+          {"category_name": "synthetic category b", "item_count": 9, "population": "delivered_order_items", "definition_version": "v1"},
+          {"category_name": "synthetic category c", "item_count": 5, "population": "delivered_order_items", "definition_version": "v1"},
+          {"category_name": "unknown", "item_count": 2, "population": "delivered_order_items", "definition_version": "v1"}
+        ]
+      },
+      "item_price_distribution": {
+        "definition_version": "v1",
+        "series": [
+          {"bin_label": "0-25", "bin_lower_brl": 0, "bin_upper_brl": 25, "item_count": 6, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"},
+          {"bin_label": "25-50", "bin_lower_brl": 25, "bin_upper_brl": 50, "item_count": 9, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"},
+          {"bin_label": "50-100", "bin_lower_brl": 50, "bin_upper_brl": 100, "item_count": 7, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"},
+          {"bin_label": "100-250", "bin_lower_brl": 100, "bin_upper_brl": 250, "item_count": 4, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"},
+          {"bin_label": "250-500", "bin_lower_brl": 250, "bin_upper_brl": 500, "item_count": 2, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"},
+          {"bin_label": "500+", "bin_lower_brl": 500, "bin_upper_brl": null, "item_count": 1, "population": "all_items_finite_nonnegative_price", "definition_version": "v1"}
+        ]
+      }
+    },
+    "delivery": {
+      "period": "all",
+      "kpis": {
+        "delivered_orders": {"value": 950, "unit": "orders", "population": "delivered orders", "numerator_count": null, "denominator_count": null, "definition_version": "v1"},
+        "delay_rate_calendar": {"value": 0.12, "unit": "fraction", "population": "eligible delivered orders", "numerator_count": 3, "denominator_count": 25, "definition_version": "v1"},
+        "eligible_late_orders": {"value": 3, "unit": "orders", "population": "eligible delivered orders", "numerator_count": null, "denominator_count": null, "definition_version": "v1"}
+      },
+      "delivery_monthly": {
+        "definition_version": "v1",
+        "series": [
+          {"period": "2018-01", "value": 0.10, "numerator_count": 2, "denominator_count": 20, "unit": "fraction", "population": "eligible delivered orders", "definition_version": "v1"},
+          {"period": "2018-02", "value": null, "numerator_count": 0, "denominator_count": 0, "unit": "fraction", "population": "eligible delivered orders", "definition_version": "v1"},
+          {"period": "2018-03", "value": 0.15, "numerator_count": 3, "denominator_count": 20, "unit": "fraction", "population": "eligible delivered orders", "definition_version": "v1"}
+        ]
+      }
+    },
+    "predict": {
+      "request_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["purchase_timestamp", "estimated_delivery_date", "customer_state", "items"],
+        "properties": {
+          "purchase_timestamp": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$"},
+          "estimated_delivery_date": {"type": "string", "format": "date"},
+          "customer_state": {
+            "type": "string",
+            "enum": ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"]
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["price", "freight_value"],
+              "properties": {
+                "price": {"type": "number", "minimum": 0},
+                "freight_value": {"type": "number", "minimum": 0}
+              }
+            }
+          }
+        }
+      },
+      "notice": "Synthetic example only. The model is a retrospective academic exercise, not proven online inference.",
+      "result": {
+        "prediction": "late",
+        "probability_late": 0.62,
+        "model_version": "synthetic-model-v0",
+        "notice": "Synthetic example result. Not a measured model score."
+      },
+      "error": {
+        "code": "INVALID_INPUT",
+        "detail": "Synthetic example: estimated_delivery_date cannot be earlier than the purchase date."
+      }
+    }
+  }
+}

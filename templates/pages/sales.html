@@ -1,4 +1,9 @@
 {% extends "base.html" %}
+{% set active_page = "sales" %}
+{% set value_rows = category_item_value.series if (category_item_value and category_item_value.series) else [] %}
+{% set value_periods = value_rows | map(attribute="period") | unique | list %}
+{% set month_options = value_periods | reject("equalto", "all") | sort | list %}
+{% set value_for_period = value_rows | selectattr("period", "equalto", period) | list %}
 
 {% block title %}Sales | Olist Intelligence{% endblock %}
 
@@ -21,14 +26,29 @@
         <h3 class="panel-title">Item Value by Product Category</h3>
         <p class="panel-subtitle">Item value in BRL for the highest-value product categories.</p>
 
-        {% if category_item_value and category_item_value.series %}
-            {% set all_period_rows = category_item_value.series | selectattr("period", "equalto", "all") | list %}
-            <div id="sales-category-value-chart" class="chart-area" data-chart="category-value" data-payload='{{ (all_period_rows or category_item_value.series) | tojson }}' role="img" aria-label="Horizontal bar chart of item value in BRL by product category"></div>
-        {% else %}
-            {% set title = "No Sales Data Available" %}
-            {% set message = "Category sales information will appear here when analytics data is available." %}
-            {% include "partials/_empty_state.html" %}
-        {% endif %}
+        <div class="period-control">
+            <label for="sales-period" class="form-label">Period</label>
+            <select id="sales-period" class="form-select form-select-sm"
+                    data-period-target="sales-category-value-chart"
+                    {%- if not (preview_mode | default(false)) %} data-period-endpoint="/api/v1/analytics/category-item-value"{% else %} disabled aria-describedby="sales-period-note"{% endif %}>
+                <option value="all"{% if period == "all" %} selected{% endif %}>All periods</option>
+                {% for month in month_options %}
+                    <option value="{{ month }}"{% if period == month %} selected{% endif %}>{{ month }}</option>
+                {% endfor %}
+            </select>
+            {% if preview_mode | default(false) %}
+                <p id="sales-period-note" class="form-text">Period switching runs in the live app only.</p>
+            {% endif %}
+        </div>
+
+        <div id="sales-category-value-chart" class="chart-area" data-chart="category-value" data-label="Horizontal bar chart of item value in BRL by product category" data-payload='{{ value_for_period | tojson }}'
+             {%- if value_for_period %} role="img" aria-label="Horizontal bar chart of item value in BRL by product category"{% endif %}>
+            {% if not value_for_period %}
+                {% set title = "No Sales Data Available" %}
+                {% set message = "No category item values are available for the selected period." %}
+                {% include "partials/_empty_state.html" %}
+            {% endif %}
+        </div>
     </div>
 </section>
 

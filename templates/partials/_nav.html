@@ -1,8 +1,9 @@
+{# active_page is set by each page template; it is not a FastAPI request value. #}
 {% set links = [
-    ("Overview", page_urls.overview),
-    ("Sales", page_urls.sales),
-    ("Delivery", page_urls.delivery),
-    ("Predict", page_urls.predict),
+    ("Overview", page_urls.overview, "overview"),
+    ("Sales", page_urls.sales, "sales"),
+    ("Delivery", page_urls.delivery, "delivery"),
+    ("Predict", page_urls.predict, "predict"),
 ] %}
 
 <div class="container">
@@ -23,8 +24,8 @@
 
     <div class="collapse navbar-collapse" id="mainNavbar">
         <ul class="navbar-nav ms-auto">
-            {% for label, url in links %}
-                {% set is_current = request.url.path == url %}
+            {% for label, url, key in links %}
+                {% set is_current = active_page == key %}
                 <li class="nav-item">
                     <a
                         class="nav-link{% if is_current %} active{% endif %}"

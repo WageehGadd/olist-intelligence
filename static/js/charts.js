@@ -58,17 +58,20 @@
 
     // Series arrive as the backend's chart envelope `series`; KPI charts receive the `kpis` mapping.
     const renderers = {
+        // The backend returns one period per request. Values are never summed across periods here.
         "category-value": (rows) => {
-            const totals = new Map();
-            rows.forEach(({ category_name: name, item_value_brl: value }) => {
-                totals.set(name, (totals.get(name) ?? 0) + value);
-            });
+            if (new Set(rows.map((row) => row.period)).size !== 1) {
+                return null;
+            }
 
-            return horizontalBars([...totals], {
-                color: COLORS.sage,
-                axisTitle: "Item value (BRL)",
-                hover: "<b>%{y}</b><br>BRL %{x:,.2f}<extra></extra>",
-            });
+            return horizontalBars(
+                rows.map((row) => [row.category_name, row.item_value_brl]),
+                {
+                    color: COLORS.sage,
+                    axisTitle: "Item value (BRL)",
+                    hover: "<b>%{y}</b><br>BRL %{x:,.2f}<extra></extra>",
+                },
+            );
         },
 
         "category-count": (rows) => horizontalBars(
@@ -187,9 +190,19 @@
         element.replaceChildren(message);
     }
 
-    async function render(element, Plotly) {
+    // Puts a chart container back into its chart state (role and label) before drawing.
+    function resetChart(element) {
+        element.replaceChildren();
+        element.setAttribute("role", "img");
+        if (element.dataset.label) {
+            element.setAttribute("aria-label", element.dataset.label);
+        }
+    }
+
+    const isEmptySeries = (payload) => Array.isArray(payload) && payload.length === 0;
+
+    async function draw(element, Plotly, payload) {
         try {
-            const payload = JSON.parse(element.dataset.payload);
             const figure = renderers[element.dataset.chart]?.(payload);
 
             if (!figure) {
@@ -197,10 +210,54 @@
                 return;
             }
 
+            resetChart(element);
             await Plotly.newPlot(element, figure.data, figure.layout, CONFIG);
         } catch {
             showMessage(element, "This chart could not be displayed.");
         }
+    }
+
+    // Period selectors fetch one contract endpoint each. The response replaces the chart; nothing is recalculated here.
+    function wirePeriodSelectors(Plotly) {
+        document.querySelectorAll("select[data-period-endpoint]").forEach((select) => {
+            const chart = document.getElementById(select.dataset.periodTarget);
+
+            if (!chart) {
+                return;
+            }
+
+            select.addEventListener("change", async () => {
+                const url = `${select.dataset.periodEndpoint}?period=${encodeURIComponent(select.value)}`;
+
+                select.disabled = true;
+                chart.setAttribute("aria-busy", "true");
+
+                try {
+                    const response = await fetch(url, { headers: { Accept: "application/json" } });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    const body = await response.json();
+
+                    if (!Array.isArray(body?.series)) {
+                        throw new Error("Unexpected response shape");
+                    }
+
+                    if (body.series.length === 0) {
+                        showMessage(chart, "No data is available for the selected period.");
+                    } else {
+                        await draw(chart, Plotly, body.series);
+                    }
+                } catch {
+                    showMessage(chart, "This period could not be loaded. Try again later.");
+                } finally {
+                    chart.removeAttribute("aria-busy");
+                    select.disabled = false;
+                }
+            });
+        });
     }
 
     function loadPlotly() {
@@ -219,9 +276,34 @@
 
     const chartElements = document.querySelectorAll("[data-chart]");
 
+    chartElements.forEach((element) => {
+        const label = element.getAttribute("aria-label");
+        if (label) {
+            element.dataset.label = label;
+        }
+    });
+
     if (chartElements.length) {
         loadPlotly()
-            .then((Plotly) => chartElements.forEach((element) => render(element, Plotly)))
+            .then((Plotly) => {
+                chartElements.forEach((element) => {
+                    let payload;
+
+                    try {
+                        payload = JSON.parse(element.dataset.payload);
+                    } catch {
+                        showMessage(element, "This chart could not be displayed.");
+                        return;
+                    }
+
+                    // An empty series keeps the server-rendered empty state.
+                    if (!isEmptySeries(payload)) {
+                        draw(element, Plotly, payload);
+                    }
+                });
+
+                wirePeriodSelectors(Plotly);
+            })
             .catch(() => chartElements.forEach((element) => showMessage(
                 element,
                 "Charts could not be loaded. Check your connection and reload the page.",

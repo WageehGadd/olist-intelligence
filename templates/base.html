@@ -19,15 +19,22 @@
 
     <a class="skip-link visually-hidden-focusable" href="#main-content">Skip to main content</a>
 
+    {% set active_page = active_page | default(none) %}
     <nav class="navbar navbar-expand-lg navbar-dark site-nav" aria-label="Main navigation">
         {% include "partials/_nav.html" %}
     </nav>
 
     <main class="container flex-grow-1 py-4 py-lg-5" id="main-content" tabindex="-1">
 
+        {% if preview_mode | default(false) %}
+            <div class="alert alert-secondary synthetic-banner mb-4" role="note">
+                Synthetic example data — not verified Olist results.
+            </div>
+        {% endif %}
+
         {% if data_state == "unavailable" %}
             <div class="alert alert-warning" role="alert">
-                {{ message or "Analytics data is currently unavailable." }}
+                {{ message | default(none) or "Analytics data is currently unavailable." }}
             </div>
         {% endif %}
 

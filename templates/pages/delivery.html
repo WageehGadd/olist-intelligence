@@ -1,4 +1,7 @@
 {% extends "base.html" %}
+{% set active_page = "delivery" %}
+{% set trend_rows = delivery_monthly.series if (delivery_monthly and delivery_monthly.series) else [] %}
+{% set trend_months = trend_rows | map(attribute="period") | unique | sort | list %}
 
 {% block title %}Delivery | Olist Intelligence{% endblock %}
 
@@ -46,13 +49,29 @@
             Months without eligible orders are left blank.
         </p>
 
-        {% if delivery_monthly and delivery_monthly.series %}
-            <div id="delivery-monthly-chart" class="chart-area" data-chart="delivery-monthly" data-payload='{{ delivery_monthly.series | tojson }}' role="img" aria-label="Line chart of the monthly delivery delay rate"></div>
-        {% else %}
-            {% set title = "No Delivery Trend Data Available" %}
-            {% set message = "Monthly delivery performance will appear here when analytics data is available." %}
-            {% include "partials/_empty_state.html" %}
-        {% endif %}
+        <div class="period-control">
+            <label for="delivery-period" class="form-label">Period</label>
+            <select id="delivery-period" class="form-select form-select-sm"
+                    data-period-target="delivery-monthly-chart"
+                    {%- if not (preview_mode | default(false)) %} data-period-endpoint="/api/v1/analytics/delivery-monthly"{% else %} disabled aria-describedby="delivery-period-note"{% endif %}>
+                <option value="all"{% if period == "all" %} selected{% endif %}>All periods</option>
+                {% for month in trend_months %}
+                    <option value="{{ month }}"{% if period == month %} selected{% endif %}>{{ month }}</option>
+                {% endfor %}
+            </select>
+            {% if preview_mode | default(false) %}
+                <p id="delivery-period-note" class="form-text">Period switching runs in the live app only.</p>
+            {% endif %}
+        </div>
+
+        <div id="delivery-monthly-chart" class="chart-area" data-chart="delivery-monthly" data-label="Line chart of the monthly delivery delay rate" data-payload='{{ trend_rows | tojson }}'
+             {%- if trend_rows %} role="img" aria-label="Line chart of the monthly delivery delay rate"{% endif %}>
+            {% if not trend_rows %}
+                {% set title = "No Delivery Trend Data Available" %}
+                {% set message = "Monthly delivery performance will appear here when analytics data is available." %}
+                {% include "partials/_empty_state.html" %}
+            {% endif %}
+        </div>
     </div>
 </section>
 
