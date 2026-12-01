@@ -232,8 +232,15 @@ def test_prediction_page_context_has_exact_schema_and_academic_notice():
     client = TestClient(_app(lambda row: pytest.fail("no prediction requested")))
     response = client.get("/predict")
     assert response.status_code == 200
-    assert "purchase_timestamp" in response.text and "PR" in response.text
-    assert "eligible delivered orders" in response.text
+    # the form fields the browser submits, rendered by Rana's merged template
+    assert 'id="purchase-timestamp"' in response.text
+    assert 'id="estimated-delivery-date"' in response.text
+    assert 'id="customer-state"' in response.text
+    assert '<option value="PR">' in response.text          # 2026-11-15 UF erratum
+    assert 'name="price"' in response.text and 'name="freight_value"' in response.text
+    assert 'name="quantity"' not in response.text and 'name="product_id"' not in response.text
+    # academic disclaimer and the model-unavailable explanation
+    assert "Retrospective academic estimate" in response.text
     assert "MODEL_UNAVAILABLE" in response.text
 
 

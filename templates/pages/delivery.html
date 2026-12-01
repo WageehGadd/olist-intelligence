@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% set active_page = "delivery" %}
 {% set trend_rows = delivery_monthly.series if (delivery_monthly and delivery_monthly.series) else [] %}
-{% set trend_months = trend_rows | map(attribute="period") | unique | sort | list %}
+{# Live app passes available_periods; the static preview derives the months from the series. #}
+{% set trend_months = available_periods if available_periods is defined else (trend_rows | map(attribute="period") | unique | sort | list) %}
 
 {% block title %}Delivery | Olist Intelligence{% endblock %}
 

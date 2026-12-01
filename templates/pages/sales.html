@@ -2,7 +2,8 @@
 {% set active_page = "sales" %}
 {% set value_rows = category_item_value.series if (category_item_value and category_item_value.series) else [] %}
 {% set value_periods = value_rows | map(attribute="period") | unique | list %}
-{% set month_options = value_periods | reject("equalto", "all") | sort | list %}
+{# Live app passes available_periods; the static preview derives the months from the series. #}
+{% set month_options = available_periods if available_periods is defined else (value_periods | reject("equalto", "all") | sort | list) %}
 {% set value_for_period = value_rows | selectattr("period", "equalto", period) | list %}
 
 {% block title %}Sales | Olist Intelligence{% endblock %}

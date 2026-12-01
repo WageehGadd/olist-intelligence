@@ -14,6 +14,11 @@ def _chart_empty():
     return {"definition_version": "v1", "series": []}
 
 
+def _available_periods(chart: dict) -> list[str]:
+    # Distinct YYYY-MM months present in a loaded series, sorted. "all" is added by the template.
+    return sorted({row["period"] for row in chart.get("series", []) if row["period"] != "all"})
+
+
 def _page_data(name: str, service: AnalyticsService) -> dict:
     # A page remains useful when only some producer outputs have arrived.
     state = {"data_state": "ready", "message": None}
@@ -27,13 +32,17 @@ def _page_data(name: str, service: AnalyticsService) -> dict:
     if name == "overview":
         result = {"period": "all", "kpis": load(lambda: service.summary("all")["kpis"], {})}
     elif name == "sales":
+        value_chart = load(lambda: service.category_item_value("all"), _chart_empty())
         result = {"period": "all",
-                "category_item_value": load(lambda: service.category_item_value("all"), _chart_empty()),
+                "category_item_value": value_chart,
                 "category_item_counts": load(service.category_item_counts, _chart_empty()),
-                "item_price_distribution": load(service.item_price_distribution, _chart_empty())}
+                "item_price_distribution": load(service.item_price_distribution, _chart_empty()),
+                "available_periods": _available_periods(value_chart)}
     elif name == "delivery":
+        monthly = load(lambda: service.delivery_monthly("all"), _chart_empty())
         result = {"period": "all", "kpis": load(lambda: service.summary("all")["kpis"], {}),
-                "delivery_monthly": load(lambda: service.delivery_monthly("all"), _chart_empty())}
+                "delivery_monthly": monthly,
+                "available_periods": _available_periods(monthly)}
     else:
         result = {"request_schema": PredictionRequest.model_json_schema(),
         "notice": PREDICTION_NOTICE + " The endpoint may return MODEL_UNAVAILABLE when verified local artifacts are absent.",
@@ -49,8 +58,10 @@ def _render(request: Request, name: str, service: AnalyticsService, templates: J
         context["category_item_value"] = payload["category_item_value"]
         context["category_item_counts"] = payload["category_item_counts"]
         context["item_price_distribution"] = payload["item_price_distribution"]
+        context["available_periods"] = payload["available_periods"]
     if name == "delivery":
         context["delivery_monthly"] = payload["delivery_monthly"]
+        context["available_periods"] = payload["available_periods"]
     template_name = request.app.state.page_template_names[name]
     return templates.TemplateResponse(request=request, name=template_name, context=context)
 

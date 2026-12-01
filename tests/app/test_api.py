@@ -1,5 +1,6 @@
 """V3-12 tests use clearly synthetic CSV rows, never the Olist dataset."""
 import csv
+import re
 from pathlib import Path
 
 import pytest
@@ -198,6 +199,23 @@ def test_sales_page_keeps_available_charts_when_one_source_is_missing(data_dir):
     (data_dir / "sql_category_item_value.csv").unlink()
     response = TestClient(create_app(data_directory=data_dir)).get("/sales")
     assert response.status_code == 200
-    assert "Data state: unavailable" in response.text
-    assert '"category_name": "synthetic-a"' in response.text
+    # Rana's unavailable alert shows the safe message from the page handler
+    assert 'class="alert alert-warning" role="alert"' in response.text
     assert "Authoritative analytics data is not available yet." in response.text
+    # the category value chart is replaced by its empty state, with no fallback values
+    assert "No Sales Data Available" in response.text
+    assert "synthetic-category" not in response.text
+    # the chart sources that still exist keep their data
+    assert '"category_name": "synthetic-a"' in response.text
+    # no period options come from the missing source
+    assert '<option value="2024-01"' not in response.text
+
+
+def test_sales_and_delivery_offer_available_period_options(data_dir):
+    client = TestClient(create_app(data_directory=data_dir))
+    sales = client.get("/sales").text
+    delivery = client.get("/delivery").text
+    options = lambda html: re.findall(r'<option value="([^"]+)"', html)
+    # "all" first, then each distinct month once, sorted
+    assert options(sales) == ["all", "2024-01"]
+    assert options(delivery) == ["all", "2024-01", "2024-02"]
