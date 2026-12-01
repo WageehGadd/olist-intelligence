@@ -1,0 +1,40 @@
+{# active_page is set by each page template; it is not a FastAPI request value. #}
+{% set links = [
+    ("Overview", page_urls.overview, "overview"),
+    ("Sales", page_urls.sales, "sales"),
+    ("Delivery", page_urls.delivery, "delivery"),
+    ("Predict", page_urls.predict, "predict"),
+] %}
+
+<div class="container">
+
+    <a class="navbar-brand" href="{{ page_urls.overview }}">Olist Intelligence</a>
+
+    <button
+        class="navbar-toggler"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#mainNavbar"
+        aria-controls="mainNavbar"
+        aria-expanded="false"
+        aria-label="Toggle navigation"
+    >
+        <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="mainNavbar">
+        <ul class="navbar-nav ms-auto">
+            {% for label, url, key in links %}
+                {% set is_current = active_page == key %}
+                <li class="nav-item">
+                    <a
+                        class="nav-link{% if is_current %} active{% endif %}"
+                        href="{{ url }}"
+                        {%- if is_current %} aria-current="page"{% endif %}
+                    >{{ label }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+</div>
