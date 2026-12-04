@@ -1,6 +1,3 @@
--- SQLite Schema for Olist Intelligence (V3-02)
--- Enforces explicit types, primary keys, and foreign-key constraints.
-
 PRAGMA foreign_keys = ON;
 
 -- 1. Customers
