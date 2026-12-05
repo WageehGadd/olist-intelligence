@@ -123,3 +123,39 @@ Suggested feature branches: `feature/V3-10-ui-shell` and `feature/V3-11-dashboar
 | V3-11 | Rana V3-10 shell; Wageeh V3-01 frozen KPI/chart/prediction request-response schemas | Hard own-stream predecessor; live backend not required | Continue with explicitly marked synthetic fixtures; V3-14 checks exact route-template/request parity | Send pages, fields, chart arrays and error/empty states to Wageeh; delayed API/SQL/EDA does not block UI completion, but real integration remains pending |
 
 For both tasks, mock values remain visibly synthetic. At integration, test every success, validation, empty-data and unavailable-model state using the producer's schema. If an API field changes, pause the affected integration and request a shared-contract version update; do not silently adapt a mock and call it compatible.
+
+## V3-16 — Optional NLP review extension (Rana, hours TBD; not MVP)
+
+Status: **optional, pending team-lead and instructor decision** (Master Plan §16 item 7). Do not start until that decision is recorded. It does not change V3-10 or V3-11 acceptance, and it must not delay V3-14 or V3-15.
+
+### What you deliver
+
+1. Review pipeline in `src/ml/nlp_reviews.py` (owner: Rana, reviewer: Wageeh): read `data/raw/olist_order_reviews_dataset.csv`, clean `review_comment_message` (Portuguese text), and build train/validation/test splits by review, with no order-level or delivery-date features.
+2. PyTorch Bidirectional LSTM with attention. Outputs: sentiment (`negative`, `neutral`, `positive`) and `delay_complaint_prob`.
+3. Local artifacts in `models/local/nlp_reviews/` (ignored): `model.pt`, `vocab.json`, `metadata.json` (see Shared Contracts §11).
+4. Model card `docs/ml/nlp_review_model.md`: macro-F1, ROC-AUC, confusion matrix, label definitions, limitations.
+5. `POST /api/v1/analyze-review` (Wageeh adds the route; Rana owns the request form and result card).
+6. Analyzer card on `/predict` or `/overview` showing sentiment, delay-complaint probability, and highlighted top-attention tokens.
+
+### Step-by-step
+
+1. Confirm the decision in Master Plan §16 item 7 and the environment decision for PyTorch. Do not install anything before both are recorded.
+2. Write label definitions in the model card before training. Sentiment candidates: review score bands. Complaint label: a documented rule applied to the review text, checked by hand on a sample. Actual delivery dates must not be used as inputs.
+3. Preprocess text: lowercase, strip URLs and personal identifiers, keep Portuguese accents, and fix a maximum token length.
+4. Split by review ID. Fit the vocabulary on training rows only.
+5. Train, select on validation only, and report on test once. Save the three artifacts and metadata.
+6. Add the route and the analyzer card. Missing artifacts return `503 MODEL_UNAVAILABLE`.
+
+### Contracts checklist
+
+- Request and response match Shared Contracts §11 exactly. Unknown request keys are rejected.
+- Review-derived outputs never feed `src/ml/features.py`, the delivery model, or `POST /api/v1/predict`.
+- No review text is stored in logs, fixtures, or responses beyond `top_tokens`.
+- Browser code calls only `POST /api/v1/analyze-review`.
+
+### Acceptance
+
+- `tests/ml/test_nlp_reviews.py`: tokenization and preprocessing, forward pass shape with attention, split without leakage.
+- `tests/app/test_review_api.py`: valid response schema, `503 MODEL_UNAVAILABLE` when artifacts are missing, `422` for invalid input.
+- Model card reports macro-F1, ROC-AUC, the confusion matrix, and limitations. No unverified claims.
+- Raw review rows and personal identifiers do not appear in tracked files.

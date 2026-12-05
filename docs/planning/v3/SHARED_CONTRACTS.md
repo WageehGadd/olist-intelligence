@@ -228,3 +228,48 @@ Contract change requires: proposed diff; reason; affected source/receiving owner
 ## 10. Change log
 
 - **2026-12-02 — `available_periods` on `/sales` and `/delivery` page contexts.** Both HTML page contexts include an optional `available_periods` list. It holds the distinct `YYYY-MM` strings in the loaded series (`category_item_value` on `/sales`, `delivery_monthly` on `/delivery`), sorted, excluding `all`. It is `[]` when the source is unavailable. The template uses it only to populate the period selector dropdown. It adds no chart, KPI, or API field, and no frozen schema changes. Affected owners: Wageeh (page handler, `src/app/routes/pages.py`) and Rana (`templates/pages/sales.html`, `delivery.html`). Covered by `tests/app/test_api.py::test_sales_and_delivery_offer_available_period_options`.
+- **2026-12-06 — Proposed optional V3-16 review analyzer contract (§11, not frozen).** Adds `POST /api/v1/analyze-review` and the `models/local/nlp_reviews/` artifact contract. Status: proposed; requires team-lead decision and instructor confirmation (Master Plan §16 item 7). No existing V3-01 to V3-14 contract changes.
+
+## 11. Proposed optional V3-16 review analyzer contracts (not frozen)
+
+Status: **proposed**. Not part of the mandatory MVP. Frozen only after the team-lead decision and instructor confirmation recorded in Master Plan §16 item 7. It adds routes and a local artifact; it does not alter any V3-01 to V3-14 contract.
+
+### `POST /api/v1/analyze-review`
+
+Request (JSON, unknown keys rejected):
+
+```json
+{"review_text": "string, 1 to 2000 characters after trimming"}
+```
+
+Response `200`:
+
+```json
+{
+  "sentiment": "negative | neutral | positive",
+  "confidence": 0.0,
+  "is_delivery_complaint": false,
+  "delay_complaint_prob": 0.0,
+  "top_tokens": [{"token": "string", "attention": 0.0}],
+  "model_version": "string",
+  "notice": "Retrospective academic estimate of review text. Not a delivery prediction."
+}
+```
+
+- `confidence` and `delay_complaint_prob` are finite numbers from 0 to 1. `top_tokens` holds at most 10 entries, ordered by attention weight.
+- Errors: `422 INVALID_INPUT` for an empty, too-long, or non-string `review_text`, or for unknown keys. `503 MODEL_UNAVAILABLE` when `models/local/nlp_reviews/` is incomplete. No score is returned in that case.
+
+### `models/local/nlp_reviews/` artifacts
+
+| File | Content |
+|---|---|
+| `model.pt` | PyTorch state dict of the Bi-LSTM with attention |
+| `vocab.json` | token-to-index map, built on training rows only |
+| `metadata.json` | `model_version`, `schema_version`, `trained_at_utc`, label definitions, and `metrics` (macro-F1, ROC-AUC, confusion matrix) |
+
+All three files must exist and parse. Missing or invalid artifacts give `503 MODEL_UNAVAILABLE`. The directory is ignored by git.
+
+### Privacy and leakage rules
+
+- Review text is personal free text. It is not stored in logs, fixtures, or tracked files. Responses return only `top_tokens`.
+- Review-derived outputs never enter the delivery features (`src/ml/features.py`), the delivery model, or `POST /api/v1/predict`. Shared Contracts §1 (review source marked out of mandatory V3) and §5 (review fields are forbidden prediction inputs) already exclude reviews from the delivery model.

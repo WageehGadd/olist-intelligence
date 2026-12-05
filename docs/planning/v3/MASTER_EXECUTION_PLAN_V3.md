@@ -77,6 +77,7 @@ Hours are owner effort, inclusive of each task's own testing/debugging. Small sh
 | V3-13 | Prediction endpoint and packaged inference | Wageeh | 6 | V3-09; V3-01 |
 | V3-14 | Integrate pages, analytics and prediction | Wageeh | 5 | V3-03, V3-05, V3-11, V3-12, V3-13 |
 | V3-15 | Essential verification, report and demonstration | Wageeh | 4 | V3-14; member handoffs |
+| V3-16 (optional extension, not MVP) | NLP review sentiment and delay-complaint classifier (PyTorch Bi-LSTM + attention) | Rana | TBD | V3-14; separate team-lead and instructor decision (§16 item 7) |
 
 ### Task specifications
 
@@ -129,6 +130,9 @@ Each task has one accountable owner. Proposed code paths are planning targets, n
 #### V3-15 — Essential verification, report and demonstration (Wageeh, 4h)
 **Objective/scope:** consolidate essential data/model/API checks, short technical report, setup instructions and team demo. **Prerequisites:** V3-14 and all member handoffs. **Steps:** run focused tests; verify clean clone instructions without raw data; document exact local-data acquisition, ignored artifacts, known limits and each contribution; rehearse one demo. **Inputs:** test outputs, results, EDA, SQL, UI. **Paths/outputs:** `README.md` only if later authorized, `docs/report/`, presentation/demo script. Changes require later publication approval; this planning branch itself does not authorize scope beyond seven planning docs in the current proposal task. **Tests:** command audit, application smoke, data/feature/model integrity, clean Git scan. **Acceptance/DoD:** reproducible report with no invented results, one local demonstration, complete contribution attribution and known limitations. **Effort:** 4h.
 
+#### V3-16 — Optional NLP review extension (Rana, hours TBD; not MVP)
+**Status:** optional post-integration extension. It is not part of the mandatory V3 MVP, must not delay V3-14 or V3-15, and cannot start until the team lead and the instructor decide it (§16 item 7). **Objective/scope:** ingest `data/raw/olist_order_reviews_dataset.csv`, clean Portuguese `review_comment_message` text, build leakage-free train/validation/test splits, and train a PyTorch Bidirectional LSTM with attention for sentiment (`negative`, `neutral`, `positive`) and a delivery-complaint probability. Save local artifacts under `models/local/nlp_reviews/` and expose `POST /api/v1/analyze-review` (contract in Shared Contracts §11) with `503 MODEL_UNAVAILABLE` when artifacts are absent. Add one analyzer card to `/predict` or `/overview`. **Guardrails:** review-derived outputs never enter the delivery features, the delivery model, or `POST /api/v1/predict`; review data stays local and ignored; PyTorch is not installed and needs an approved environment decision before any install. **Handoff:** metrics (macro-F1, ROC-AUC, confusion matrix) and limitations to `docs/ml/nlp_review_model.md`. **Tests:** `tests/ml/test_nlp_reviews.py`, `tests/app/test_review_api.py`. **Effort:** TBD.
+
 ## 10. Cross-Team Dependency Matrix
 
 | Source → receiver | Source task → receiving task | Artifact/contract | Type / earliest integration | Fallback | Acceptance check |
@@ -164,6 +168,7 @@ This register makes the dependency rule explicit for every task; each task speci
 | V3-13 | V3-09 by Wageeh; selected model/preprocessor and request schema | Hard model predecessor; schema validation can be scaffolded before model | Explicit 503 model-unavailable response | V3-14; offline/API parity fixture | Request/response/errors and model metadata to Rana/team; model absent blocks real prediction, never synthesize score |
 | V3-14 | V3-03 Hamza, V3-05 Hasnaa, V3-11 Rana, V3-12/13 Wageeh; all schema-conformant handoffs | Hard integration/release dependency; each workstream began independently | Fixtures support testing only, not final acceptance | Reconcile SQL/EDA/API/UI and run local flow | Integrated run and blocker list to team; any incompatibility returns to named producer via PR, no silent contract drift |
 | V3-15 | V3-14 Wageeh; approved outputs and each owner's handoff/test note | Hard finalization dependency | Synthetic demo may demonstrate unavailable states only, not real results | Final local verification and rehearsed demo | Report, test log, setup and contribution handoff; unresolved checks remain open and project is not marked done |
+| V3-16 (optional) | V3-14 Wageeh; review table from `data/raw` only; separate scope decision | Optional; no MVP dependency | Synthetic review rows for code/tests | Metrics on a held-out test split; no leakage into delivery features | Model card, artifact contract and limitations to Wageeh; if not approved, the task is dropped and the MVP is unchanged |
 
 ## 11. Workload and schedule feasibility
 
@@ -216,5 +221,6 @@ Project DoD: V3 scope approvals recorded; contracts consistent; each task accept
 4. Python/DL framework compatibility and permissible runtime — Python 3.10.20 and the T-00 audit dependencies are verified locally; DL framework compatibility/runtime remains open and must be resolved before V3-09.
 5. SQL KPI definitions and snapshot caveats — Shared Contracts v1 is frozen before implementation. The team-lead-approved rule excludes promise-before-purchase rows from both delivery-delay populations, but not unrelated commercial KPIs; count reconciliation remains implementation work, as recorded in the V3-01 kickoff record.
 6. GitHub branch rules/CI availability — task-branch/PR workflow and team-lead review are team-leader-reported; platform enforcement remains unverified.
+7. V3-16 optional NLP review extension — **PENDING**. It is outside the mandatory MVP (§5). Adding it needs a recorded team-lead decision and instructor confirmation of the academic scope. PyTorch is not installed, and installing it requires an approved environment decision (open item 4).
 
 No implementation task may start until V3-01 is completed and the team lead coordinates the start. Changes to scope/contracts require team-lead agreement, affected-owner review, a recorded decision, and instructor confirmation when academic scope changes.
