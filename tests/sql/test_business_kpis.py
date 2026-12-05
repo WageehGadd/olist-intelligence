@@ -193,6 +193,8 @@ def test_second_staged_csv_write_failure_preserves_existing_pair(tmp_path: Path,
     generate_kpis(db_path, output_dir)
     kpi_path = output_dir / "sql_kpis.csv"
     category_path = output_dir / "sql_category_item_value.csv"
+    kpi_path.write_bytes(b"previous KPI generation\n")
+    category_path.write_bytes(b"previous category generation\n")
     original_kpi = kpi_path.read_bytes()
     original_category = category_path.read_bytes()
 
@@ -247,3 +249,41 @@ def test_second_replace_failure_rolls_back_first_destination(tmp_path: Path, mon
     assert sorted(path.name for path in output_dir.iterdir()) == [
         "sql_category_item_value.csv", "sql_kpis.csv"
     ]
+
+
+def test_rollback_failure_preserves_backup_for_manual_recovery(tmp_path: Path, monkeypatch):
+    db_path, output_dir = tmp_path / "olist.sqlite", tmp_path / "out"
+    create_database(db_path)
+    generate_kpis(db_path, output_dir)
+    kpi_path = output_dir / "sql_kpis.csv"
+    category_path = output_dir / "sql_category_item_value.csv"
+    kpi_path.write_bytes(b"previous KPI generation\n")
+    category_path.write_bytes(b"previous category generation\n")
+    original_kpi = kpi_path.read_bytes()
+    original_category = category_path.read_bytes()
+
+    import src.sql.business_kpis as business_kpis
+
+    real_replace = os.replace
+    calls = 0
+
+    def fail_publish_and_rollback(source, destination):
+        nonlocal calls
+        calls += 1
+        if calls in (2, 3):
+            raise OSError(f"simulated replacement failure {calls}")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(business_kpis.os, "replace", fail_publish_and_rollback)
+    with pytest.raises(RuntimeError, match="original KPI backup preserved at (.+)") as error:
+        generate_kpis(db_path, output_dir)
+
+    backup_path = Path(error.value.args[0].split("preserved at ", 1)[1])
+    assert calls == 3
+    assert backup_path.exists()
+    assert backup_path.read_bytes() == original_kpi
+    assert category_path.read_bytes() == original_category
+    assert kpi_path.read_bytes() != original_kpi
+    assert sorted(path.name for path in output_dir.iterdir()) == sorted([
+        "sql_category_item_value.csv", "sql_kpis.csv", backup_path.name
+    ])

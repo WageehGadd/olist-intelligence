@@ -202,6 +202,7 @@ def _write_csv_pair(
     ]
     temporary_paths: list[Path] = []
     backup_path: Path | None = None
+    rollback_failed = False
     kpi_path = output_dir / outputs[0][0]
     category_path = output_dir / outputs[1][0]
     kpi_existed = kpi_path.exists()
@@ -242,17 +243,29 @@ def _write_csv_pair(
         os.replace(temporary_paths[0], kpi_path)
         try:
             os.replace(temporary_paths[1], category_path)
-        except BaseException:
-            if backup_path is not None:
-                os.replace(backup_path, kpi_path)
-                temporary_paths.remove(backup_path)
-            else:
-                kpi_path.unlink(missing_ok=True)
-            raise
+        except Exception as publish_exc:
+            try:
+                if backup_path is not None:
+                    os.replace(backup_path, kpi_path)
+                else:
+                    kpi_path.unlink(missing_ok=True)
+            except Exception as rollback_exc:
+                rollback_failed = backup_path is not None
+                if rollback_failed:
+                    raise RuntimeError(
+                        "Failed to publish category CSV and rollback failed; "
+                        f"original KPI backup preserved at {backup_path}"
+                    ) from publish_exc
+                raise RuntimeError(
+                    "Failed to publish category CSV and rollback failed"
+                ) from publish_exc
+            raise publish_exc
     except BaseException:
         raise
     finally:
         for temporary_path in temporary_paths:
+            if rollback_failed and temporary_path == backup_path:
+                continue
             try:
                 temporary_path.unlink(missing_ok=True)
             except OSError:
