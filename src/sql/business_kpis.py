@@ -201,6 +201,10 @@ def _write_csv_pair(
         ("sql_category_item_value.csv", CATEGORY_HEADER, category_rows),
     ]
     temporary_paths: list[Path] = []
+    backup_path: Path | None = None
+    kpi_path = output_dir / outputs[0][0]
+    category_path = output_dir / outputs[1][0]
+    kpi_existed = kpi_path.exists()
     try:
         # Stage both complete files in the destination directory before
         # replacing either published artifact.
@@ -222,15 +226,37 @@ def _write_csv_pair(
                 stream.flush()
                 os.fsync(stream.fileno())
 
-        for (filename, _, _), temporary_path in zip(outputs, temporary_paths):
-            os.replace(temporary_path, output_dir / filename)
+        if kpi_existed:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=output_dir, prefix=".sql_kpis.csv.backup.",
+                suffix=".tmp", delete=False,
+            ) as backup_stream:
+                backup_path = Path(backup_stream.name)
+                temporary_paths.append(backup_path)
+                with kpi_path.open("rb") as source:
+                    while chunk := source.read(1024 * 1024):
+                        backup_stream.write(chunk)
+                backup_stream.flush()
+                os.fsync(backup_stream.fileno())
+
+        os.replace(temporary_paths[0], kpi_path)
+        try:
+            os.replace(temporary_paths[1], category_path)
+        except BaseException:
+            if backup_path is not None:
+                os.replace(backup_path, kpi_path)
+                temporary_paths.remove(backup_path)
+            else:
+                kpi_path.unlink(missing_ok=True)
+            raise
     except BaseException:
+        raise
+    finally:
         for temporary_path in temporary_paths:
             try:
                 temporary_path.unlink(missing_ok=True)
             except OSError:
                 pass
-        raise
 
 
 def generate_kpis(

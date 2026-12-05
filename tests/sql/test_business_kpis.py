@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import sqlite3
 from datetime import date
 from decimal import Decimal
@@ -208,6 +209,39 @@ def test_second_staged_csv_write_failure_preserves_existing_pair(tmp_path: Path,
     with pytest.raises(OSError, match="simulated second CSV write failure"):
         generate_kpis(db_path, output_dir)
 
+    assert kpi_path.read_bytes() == original_kpi
+    assert category_path.read_bytes() == original_category
+    assert sorted(path.name for path in output_dir.iterdir()) == [
+        "sql_category_item_value.csv", "sql_kpis.csv"
+    ]
+
+
+def test_second_replace_failure_rolls_back_first_destination(tmp_path: Path, monkeypatch):
+    db_path, output_dir = tmp_path / "olist.sqlite", tmp_path / "out"
+    create_database(db_path)
+    generate_kpis(db_path, output_dir)
+    kpi_path = output_dir / "sql_kpis.csv"
+    category_path = output_dir / "sql_category_item_value.csv"
+    original_kpi = kpi_path.read_bytes()
+    original_category = category_path.read_bytes()
+
+    import src.sql.business_kpis as business_kpis
+
+    real_replace = os.replace
+    calls = 0
+
+    def fail_second_replace(source, destination):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated second replacement failure")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(business_kpis.os, "replace", fail_second_replace)
+    with pytest.raises(OSError, match="simulated second replacement failure"):
+        generate_kpis(db_path, output_dir)
+
+    assert calls == 3  # first publish, failed second publish, rollback restore
     assert kpi_path.read_bytes() == original_kpi
     assert category_path.read_bytes() == original_category
     assert sorted(path.name for path in output_dir.iterdir()) == [
