@@ -58,4 +58,37 @@ Relationship checks found 99,441 orders with customers, 112,650 items with their
 
 ## Handoff
 
-V3-03 may connect read-only to `data/local/olist.sqlite` and use these tables and keys as its input. Its query outputs and KPI definitions remain governed by the V3 Shared Contracts and V3-03 task specification. Do not add KPI queries or implement V3-03 as part of this loader task. V3-04/V3-05 handoffs should use their own approved CSV workflows; this database documentation does not replace those contracts.
+V3-03 reads `data/local/olist.sqlite` without modifying it. Its authoritative output schemas and metric definitions are governed by the V3 Shared Contracts and the V3-03 task specification. V3-04/V3-05 continue to use their separate approved CSV workflows.
+
+## V3-03 KPI definitions and reconciliation
+
+Generate the authoritative local outputs from the checked-in V3-02 database with:
+
+```bash
+.venv/bin/python -m src.sql.business_kpis
+```
+
+The command reads SQLite read-only and writes only the ignored files `data/processed/sql_kpis.csv` and `data/processed/sql_category_item_value.csv`. The Python API accepts `db_path` and `output_dir` so tests and alternate local runs can isolate both inputs and outputs. Both CSVs use UTF-8 and `definition_version=v1`; period `all` covers the full source, and each observed `YYYY-MM` is grouped by order purchase month.
+
+| KPI | Grain and filters | Null/empty behavior | Unit and meaning |
+|---|---|---|---|
+| `orders_total` | Order; distinct source orders, all statuses. Monthly period uses purchase month. | All-period count includes every source order; rows without a purchase month do not appear in a monthly period. | `orders`; source-order count. |
+| `customers_unique` | Distinct `customer_unique_id` among customers attached to the selected orders; period follows order purchase month. | Customer IDs are not used as person identity; the V3-02 FK requires a customer row. | `customers`; unique people represented in the selected order population. |
+| `delivered_orders` | Order; distinct orders with `order_status='delivered'`, by purchase month. | Zero when a period has no delivered orders. | `orders`; delivered-order count. |
+| `item_value_delivered` | Item; sum `order_items.price` after joining items to the one-row-per-order orders table; delivered status only. | Zero when there are no matching delivered items. | `BRL`; delivered item-price total, not accounting revenue. |
+| `freight_charged_delivered` | Item; sum `order_items.freight_value` under the same delivered-order filter. | Zero when there are no matching delivered items. | `BRL`; freight charged on delivered-order items. |
+| `delivered_item_value_plus_freight` | Sum the preceding two item-grain measures; no payment join. | Zero when both component sums are zero. | `BRL`; item-value proxy, not revenue, net revenue, or profit. |
+| `eligible_late_orders` | Eligible delivered order; numerator count where actual delivery calendar date is later than estimated calendar date. | Value is zero for an empty eligible population; both count columns remain empty because this is a count KPI. | `orders`; numerator count for the calendar delay rate. |
+| `delay_rate_calendar` | Eligible delivered order; valid purchase, estimate, and actual dates; estimated and actual dates are each on or after purchase date. Late means actual calendar date strictly after estimate. Monthly period uses purchase month for numerator and denominator. | If denominator is zero, value is empty and numerator/denominator are `0`; otherwise value is numerator divided by denominator. | `fraction`; eligible late orders divided by eligible delivered orders. |
+
+The category file groups item `price` by period and translated product category for delivered-order items. It joins the one-row-per-product dimension and left-joins the unique category translation; missing or untranslated categories become `unknown`. It does not include freight or payments. Its unique key is (`period`, `category_name`).
+
+`sql_kpis.csv` has exact columns `kpi_name,period,value,unit,population,numerator_count,denominator_count,definition_version`; key (`kpi_name`, `period`). Counts and sums, including `eligible_late_orders`, leave both count columns empty. Only `delay_rate_calendar` populates them. `sql_category_item_value.csv` has exact columns `period,category_name,item_value_brl,definition_version`; key (`period`, `category_name`). No raw child tables for items and payments are joined together: item measures are computed without a payment join, preventing M×N inflation.
+
+Synthetic regression fixtures verify multi-item/multi-payment conservation, customer identity, exact schemas, all/monthly periods, date eligibility boundaries, undefined empty rates, and no output writes outside the injected temporary directory. Real generated aggregates are kept in ignored `data/processed/`; they are not committed.
+
+### Reproduced local output check
+
+On the current local SQLite snapshot, generation produced 208 KPI rows (8 metrics across `all` plus 25 purchase months) and 1,336 category rows (including `all` and months with delivered items). The all-period figures are 99,441 orders; 96,096 unique people; 96,478 delivered orders; BRL 13,221,498.11 delivered item value; BRL 2,198,275.64 freight; and BRL 15,419,773.75 combined item-value proxy. The delay population has 96,470 eligible orders, 6,534 late orders, and a 0.0677309 fraction (about 6.77309%).
+
+The delay numerator/denominator match Wageeh's V3-06 `delivery_population.csv` across its 23 populated purchase months. The two other observed purchase months have no eligible delivered orders and correctly produce an empty rate with numerator/denominator `0/0`. An independent Pandas aggregation over the cleaned order/item files also matched all-period and monthly delivered item-price/freight sums. These figures describe the local dataset snapshot; generated CSVs remain ignored and are reproducible with the command above.
