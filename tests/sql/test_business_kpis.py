@@ -184,3 +184,32 @@ def test_missing_database_does_not_create_output_files(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         generate_kpis(tmp_path / "missing.sqlite", output_dir)
     assert not output_dir.exists()
+
+
+def test_second_staged_csv_write_failure_preserves_existing_pair(tmp_path: Path, monkeypatch):
+    db_path, output_dir = tmp_path / "olist.sqlite", tmp_path / "out"
+    create_database(db_path)
+    generate_kpis(db_path, output_dir)
+    kpi_path = output_dir / "sql_kpis.csv"
+    category_path = output_dir / "sql_category_item_value.csv"
+    original_kpi = kpi_path.read_bytes()
+    original_category = category_path.read_bytes()
+
+    import src.sql.business_kpis as business_kpis
+
+    real_writerows = business_kpis.csv.DictWriter.writerows
+
+    def fail_second_staged_file(writer, rows):
+        if writer.fieldnames == CATEGORY_HEADER:
+            raise OSError("simulated second CSV write failure")
+        return real_writerows(writer, rows)
+
+    monkeypatch.setattr(business_kpis.csv.DictWriter, "writerows", fail_second_staged_file)
+    with pytest.raises(OSError, match="simulated second CSV write failure"):
+        generate_kpis(db_path, output_dir)
+
+    assert kpi_path.read_bytes() == original_kpi
+    assert category_path.read_bytes() == original_category
+    assert sorted(path.name for path in output_dir.iterdir()) == [
+        "sql_category_item_value.csv", "sql_kpis.csv"
+    ]

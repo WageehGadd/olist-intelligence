@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import sqlite3
+import tempfile
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -189,11 +191,46 @@ def _build_category_rows(
     return rows
 
 
-def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fieldnames, extrasaction="raise")
-        writer.writeheader()
-        writer.writerows(rows)
+def _write_csv_pair(
+    output_dir: Path,
+    kpi_rows: list[dict[str, Any]],
+    category_rows: list[dict[str, Any]],
+) -> None:
+    outputs = [
+        ("sql_kpis.csv", KPI_HEADER, kpi_rows),
+        ("sql_category_item_value.csv", CATEGORY_HEADER, category_rows),
+    ]
+    temporary_paths: list[Path] = []
+    try:
+        # Stage both complete files in the destination directory before
+        # replacing either published artifact.
+        for filename, fieldnames, rows in outputs:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                newline="",
+                dir=output_dir,
+                prefix=f".{filename}.",
+                suffix=".tmp",
+                delete=False,
+            ) as stream:
+                temporary_path = Path(stream.name)
+                temporary_paths.append(temporary_path)
+                writer = csv.DictWriter(stream, fieldnames=fieldnames, extrasaction="raise")
+                writer.writeheader()
+                writer.writerows(rows)
+                stream.flush()
+                os.fsync(stream.fileno())
+
+        for (filename, _, _), temporary_path in zip(outputs, temporary_paths):
+            os.replace(temporary_path, output_dir / filename)
+    except BaseException:
+        for temporary_path in temporary_paths:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def generate_kpis(
@@ -215,8 +252,7 @@ def generate_kpis(
         kpi_rows = _build_kpi_rows(conn, periods)
         category_rows = _build_category_rows(conn, periods)
 
-    _write_csv(output_dir / "sql_kpis.csv", KPI_HEADER, kpi_rows)
-    _write_csv(output_dir / "sql_category_item_value.csv", CATEGORY_HEADER, category_rows)
+    _write_csv_pair(output_dir, kpi_rows, category_rows)
     return {"kpi_rows": len(kpi_rows), "category_rows": len(category_rows)}, kpi_rows
 
 
