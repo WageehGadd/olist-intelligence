@@ -77,6 +77,7 @@ Hours are owner effort, inclusive of each task's own testing/debugging. Small sh
 | V3-13 | Prediction endpoint and packaged inference | Wageeh | 6 | V3-09; V3-01 |
 | V3-14 | Integrate pages, analytics and prediction | Wageeh | 5 | V3-03, V3-05, V3-11, V3-12, V3-13 |
 | V3-15 | Essential verification, report and demonstration | Wageeh | 4 | V3-14; member handoffs |
+| V3-17 Delivery Promise Calibrator (retrospective planning aid, approved 2026-12-06) | Per-state promise days for 80/90/95% on-time targets from historical eligible delivered orders | Wageeh | TBD | V3-03; V3-14 |
 | V3-16 (optional extension, not MVP) | NLP review sentiment and delay-complaint classifier (PyTorch Bi-LSTM + attention) | Rana | TBD | V3-14; separate team-lead and instructor decision (§16 item 7) |
 
 ### Task specifications
@@ -129,6 +130,17 @@ Each task has one accountable owner. Proposed code paths are planning targets, n
 
 #### V3-15 — Essential verification, report and demonstration (Wageeh, 4h)
 **Objective/scope:** consolidate essential data/model/API checks, short technical report, setup instructions and team demo. **Prerequisites:** V3-14 and all member handoffs. **Steps:** run focused tests; verify clean clone instructions without raw data; document exact local-data acquisition, ignored artifacts, known limits and each contribution; rehearse one demo. **Inputs:** test outputs, results, EDA, SQL, UI. **Paths/outputs:** `README.md` only if later authorized, `docs/report/`, presentation/demo script. Changes require later publication approval; this planning branch itself does not authorize scope beyond seven planning docs in the current proposal task. **Tests:** command audit, application smoke, data/feature/model integrity, clean Git scan. **Acceptance/DoD:** reproducible report with no invented results, one local demonstration, complete contribution attribution and known limitations. **Effort:** 4h.
+
+#### V3-17 — Delivery Promise Calibrator (Wageeh; retrospective planning aid)
+
+Status: **In Progress** on `feature/v3-17-promise-calibrator`. Approved 2026-12-06. Hours TBD.
+
+- Producer `src/analytics/promise_calibration.py` reads `data/processed/orders_clean.csv` and reconciles the eligible count (96,470) with the Hamza `delay_rate_calendar` denominator; the build stops on mismatch.
+- Per state and target in {0.80, 0.90, 0.95}: the smallest whole-day promise covering the target share of historical purchase-to-delivery days. States with fewer than 200 eligible orders are `insufficient_sample`.
+- Atomic publication (temporary file, fsync, replace).
+- API `GET /api/v1/analytics/promise-calibration?target=0.90`; Delivery page card.
+- Guardrail: a retrospective planning aid only. It is never a model feature and never reaches `src/ml/` or `POST /api/v1/predict`; the test suite enforces this.
+
 
 #### V3-16 — Optional NLP review extension (Rana, hours TBD; not MVP)
 **Status:** optional post-integration extension. It is not part of the mandatory V3 MVP, must not delay V3-14 or V3-15, and cannot start until the team lead and the instructor decide it (§16 item 7). **Objective/scope:** ingest `data/raw/olist_order_reviews_dataset.csv`, clean Portuguese `review_comment_message` text, build leakage-free train/validation/test splits, and train a PyTorch Bidirectional LSTM with attention for sentiment (`negative`, `neutral`, `positive`) and a delivery-complaint probability. Save local artifacts under `models/local/nlp_reviews/` and expose `POST /api/v1/analyze-review` (contract in Shared Contracts §11) with `503 MODEL_UNAVAILABLE` when artifacts are absent. Add one analyzer card to `/predict` or `/overview`. **Guardrails:** review-derived outputs never enter the delivery features, the delivery model, or `POST /api/v1/predict`; review data stays local and ignored; PyTorch is not installed and needs an approved environment decision before any install. **Handoff:** metrics (macro-F1, ROC-AUC, confusion matrix) and limitations to `docs/ml/nlp_review_model.md`. **Tests:** `tests/ml/test_nlp_reviews.py`, `tests/app/test_review_api.py`. **Effort:** TBD.

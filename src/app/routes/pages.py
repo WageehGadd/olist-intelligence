@@ -3,11 +3,32 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from src.app.dependencies import get_analytics_service, get_template_engine
-from src.app.services.analytics import AnalyticsService, DataUnavailable
+from src.app.services.analytics import AnalyticsService, DataInvalid, DataUnavailable, PROMISE_CAVEAT
 from src.app.schemas import PREDICTION_NOTICE, PredictionRequest
 
 router = APIRouter(tags=["server-rendered pages"])
 PAGE_URLS = {"overview": "/", "sales": "/sales", "delivery": "/delivery", "predict": "/predict"}
+PROMISE_COLUMNS = (0.8, 0.9, 0.95)
+
+
+def _promise_table(service: AnalyticsService) -> tuple[list[dict], str]:
+    # Promise calibration never changes the page-level state: a failure only hides this card.
+    try:
+        rows = service.promise_calibration(None)["series"]
+    except DataUnavailable:
+        return [], "unavailable"
+    except DataInvalid:
+        return [], "invalid"
+    by_state: dict[str, dict] = {}
+    for row in rows:
+        entry = by_state.setdefault(row["customer_state"], {
+            "customer_state": row["customer_state"],
+            "eligible_orders": row["eligible_orders"],
+            "current_mean_promise_days": row["current_mean_promise_days"],
+            "cells": [None, None, None],
+        })
+        entry["cells"][PROMISE_COLUMNS.index(row["target_on_time"])] = row
+    return [by_state[state] for state in sorted(by_state)], "ok"
 
 
 def _chart_empty():
@@ -40,9 +61,13 @@ def _page_data(name: str, service: AnalyticsService) -> dict:
                 "available_periods": _available_periods(value_chart)}
     elif name == "delivery":
         monthly = load(lambda: service.delivery_monthly("all"), _chart_empty())
+        promise_table, promise_status = _promise_table(service)
         result = {"period": "all", "kpis": load(lambda: service.summary("all")["kpis"], {}),
                 "delivery_monthly": monthly,
-                "available_periods": _available_periods(monthly)}
+                "available_periods": _available_periods(monthly),
+                "promise_table": promise_table,
+                "promise_status": promise_status,
+                "promise_caveat": PROMISE_CAVEAT}
     else:
         result = {"request_schema": PredictionRequest.model_json_schema(),
         "notice": PREDICTION_NOTICE + " The endpoint may return MODEL_UNAVAILABLE when verified local artifacts are absent.",
@@ -62,6 +87,9 @@ def _render(request: Request, name: str, service: AnalyticsService, templates: J
     if name == "delivery":
         context["delivery_monthly"] = payload["delivery_monthly"]
         context["available_periods"] = payload["available_periods"]
+        context["promise_table"] = payload["promise_table"]
+        context["promise_status"] = payload["promise_status"]
+        context["promise_caveat"] = payload["promise_caveat"]
     template_name = request.app.state.page_template_names[name]
     return templates.TemplateResponse(request=request, name=template_name, context=context)
 
