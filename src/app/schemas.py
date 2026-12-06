@@ -70,6 +70,24 @@ class ChartEnvelope(StrictModel, Generic[T]):
     series: list[T]
 
 
+class PromiseCalibrationRow(StrictModel):
+    customer_state: str
+    target_on_time: float
+    status: Literal["ok", "insufficient_sample"]
+    recommended_promise_days: int | None
+    achieved_on_time_share: int | float | None
+    current_mean_promise_days: int | float
+    eligible_orders: int
+    definition_version: str
+
+
+class PromiseCalibrationResponse(StrictModel):
+    definition_version: str
+    target_on_time: float
+    caveat: str
+    series: list[PromiseCalibrationRow]
+
+
 CUSTOMER_STATES = (
     "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS",
     "MG", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",

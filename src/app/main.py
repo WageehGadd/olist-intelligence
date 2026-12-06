@@ -18,7 +18,8 @@ from src.ml.inference import InferenceArtifactError
 
 from src.app.routes.analytics import router as analytics_router
 from src.app.routes.pages import router as pages_router
-from src.app.services.analytics import AnalyticsService, DataInvalid, DataUnavailable, InvalidPeriod
+from src.app.routes.promise import router as promise_router
+from src.app.services.analytics import AnalyticsService, DataInvalid, DataUnavailable, InvalidPeriod, InvalidTarget
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = ROOT / "data" / "processed"
@@ -56,6 +57,10 @@ def create_app(*, data_directory: Path | None = None, template_directory: Path |
     async def invalid_period_handler(request: Request, exc: ValueError):
         return JSONResponse(status_code=422, content={"detail": "period must be all or a valid YYYY-MM calendar month", "code": "INVALID_PERIOD"})
 
+    @app.exception_handler(InvalidTarget)
+    async def invalid_target_handler(request: Request, exc: ValueError):
+        return JSONResponse(status_code=422, content={"detail": "target must be one of 0.80, 0.90, 0.95", "code": "INVALID_INPUT"})
+
     @app.exception_handler(RequestValidationError)
     async def request_validation_handler(request: Request, exc: RequestValidationError):
         if request.url.path == "/api/v1/predict":
@@ -76,6 +81,7 @@ def create_app(*, data_directory: Path | None = None, template_directory: Path |
 
     app.include_router(pages_router)
     app.include_router(analytics_router)
+    app.include_router(promise_router)
     app.include_router(prediction_router)
     if static_dir.is_dir() and not static_dir.is_symlink():
         app.mount("/static", StaticFiles(directory=str(static_dir), follow_symlink=False), name="static")

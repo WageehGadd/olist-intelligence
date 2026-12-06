@@ -74,6 +74,10 @@ These examples use invented counts and category labels. They are schema examples
 
 One row/order, eligible labeled population only. Audit `order_id` may be included for grouping only and dropped from predictive features. Required columns: `purchase_ts`, `estimated_delivery_date`, `delivered_date`, `late` (integer 0/1), and `population_version`. `exclusion_reason` is not a column in this eligible-only file; V3-06 records excluded-row counts by reason in `docs/ml/target_definition.md`. For the delivery-delay KPI and ML target population, exclude an order if its estimated delivery calendar date is earlier than its purchase calendar date or its actual delivery calendar date is earlier than its purchase calendar date. Preserve delivered-order eligibility and valid required timestamps. This exclusion applies only to the delivery-delay analytical population, not automatically to unrelated commercial KPIs such as revenue proxies or customer counts. `late=1` only when actual delivery calendar date is strictly later than estimated delivery calendar date. The labeled output should not be exposed as a prediction input.
 
+### `data/processed/promise_calibration.csv` (Wageeh; V3-17)
+
+Retrospective planning aid. Not a KPI owned by Hamza, not a model input, and never a prediction. Columns: `customer_state, target_on_time, status, recommended_promise_days, achieved_on_time_share, current_mean_promise_days, eligible_orders, definition_version`. Population is the `delay_rate_calendar` eligible population (96,470). Each target uses the smallest whole-day promise covering at least `target` of historical orders in that state. States with fewer than 200 eligible orders have `status=insufficient_sample` and blank numeric fields.
+
 ## 4. KPI definitions and authoritative owner
 
 Freeze a `definition_version` and exact SQL/pandas expression in V3-01. No KPI may be relabeled without a documented contract change.
@@ -132,6 +136,7 @@ Response types: `prediction` enum string `late|on_time`; `probability_late` floa
 | `GET /api/v1/analytics/summary?period=all` | authoritative scalar KPIs | summary schema below, sourced from Hamza `sql_kpis.csv` |
 | `GET /api/v1/analytics/delivery-monthly?period=all` | monthly delay rate series | period, numerator, denominator and rate from same Hamza KPI rows; query accepts `all` or `YYYY-MM` |
 | `GET /api/v1/analytics/category-item-value?period=all` | category value chart | series from Hamza `sql_category_item_value.csv` |
+| `GET /api/v1/analytics/promise-calibration?target=0.90` | retrospective promise days by state (V3-17) | `promise_calibration.csv` / Wageeh; targets exactly 0.80, 0.90, 0.95; caveat field states it is not a model input |
 | `GET /api/v1/charts/category-item-counts` | category count chart | series from Hasnaa `eda_category_item_counts.csv` |
 | `GET /api/v1/charts/item-price-distribution` | item price distribution | series from Hasnaa `eda_item_price_distribution.csv` |
 | `POST /api/v1/predict` | prediction JSON | request/response schema in section 5 |
@@ -229,6 +234,8 @@ Contract change requires: proposed diff; reason; affected source/receiving owner
 
 - **2026-12-02 — `available_periods` on `/sales` and `/delivery` page contexts.** Both HTML page contexts include an optional `available_periods` list. It holds the distinct `YYYY-MM` strings in the loaded series (`category_item_value` on `/sales`, `delivery_monthly` on `/delivery`), sorted, excluding `all`. It is `[]` when the source is unavailable. The template uses it only to populate the period selector dropdown. It adds no chart, KPI, or API field, and no frozen schema changes. Affected owners: Wageeh (page handler, `src/app/routes/pages.py`) and Rana (`templates/pages/sales.html`, `delivery.html`). Covered by `tests/app/test_api.py::test_sales_and_delivery_offer_available_period_options`.
 - **2026-12-06 — Proposed optional V3-16 review analyzer contract (§11, not frozen).** Adds `POST /api/v1/analyze-review` and the `models/local/nlp_reviews/` artifact contract. Status: proposed; requires team-lead decision and instructor confirmation (Master Plan §16 item 7). No existing V3-01 to V3-14 contract changes.
+
+- **2026-12-06 — V3-17 Delivery Promise Calibrator (additive).** Adds producer `data/processed/promise_calibration.csv` (§3), endpoint `GET /api/v1/analytics/promise-calibration` with `target` in {0.80, 0.90, 0.95} (§6), and a server-rendered Delivery card. Retrospective planning aid only; not a model input; no existing contract changes.
 
 ## 11. Proposed optional V3-16 review analyzer contracts (not frozen)
 

@@ -20,6 +20,29 @@ class InvalidPeriod(ValueError):
     pass
 
 
+class InvalidTarget(ValueError):
+    pass
+
+
+PROMISE_HEADER = ["customer_state", "target_on_time", "status", "recommended_promise_days", "achieved_on_time_share", "current_mean_promise_days", "eligible_orders", "definition_version"]
+PROMISE_TARGETS = ("0.80", "0.90", "0.95")
+PROMISE_MIN_ORDERS = 200
+PROMISE_UFS = frozenset({
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB",
+    "PE", "PI", "PR", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+})
+PROMISE_CAVEAT = (
+    "Retrospective planning aid from historical delivered orders. It is not a model input, "
+    "not a prediction, and does not show that promising more days would change customer behaviour."
+)
+
+
+def validate_target(value: str) -> str:
+    if not isinstance(value, str) or value not in PROMISE_TARGETS:
+        raise InvalidTarget("target must be one of 0.80, 0.90, 0.95")
+    return value
+
+
 KPI_HEADER = ["kpi_name", "period", "value", "unit", "population", "numerator_count", "denominator_count", "definition_version"]
 CATEGORY_HEADER = ["period", "category_name", "item_value_brl", "definition_version"]
 COUNT_HEADER = ["category_name", "item_count", "population", "definition_version"]
@@ -222,3 +245,45 @@ class AnalyticsService:
                 raise DataInvalid
             series.append({"bin_label": label, "bin_lower_brl": got_lower, "bin_upper_brl": got_upper, "item_count": count, "population": row["population"], "definition_version": "v1"})
         return {"definition_version": "v1", "series": series}
+
+
+    def promise_calibration(self, target: str | None = None) -> dict:
+        """Read-only mapping of the V3-17 retrospective promise producer CSV."""
+        rows = _read(self.data_dir / "promise_calibration.csv", PROMISE_HEADER)
+        series, seen = [], set()
+        for row in rows:
+            state = _text(row["customer_state"])
+            if state not in PROMISE_UFS:
+                raise DataInvalid
+            tgt = row["target_on_time"]
+            if tgt not in PROMISE_TARGETS or (state, tgt) in seen:
+                raise DataInvalid
+            seen.add((state, tgt))
+            _version(row["definition_version"])
+            eligible = _integer(row["eligible_orders"])
+            mean = _decimal(row["current_mean_promise_days"], nonnegative=True)
+            if eligible is None or mean is None:
+                raise DataInvalid
+            status = row["status"]
+            if status == "ok":
+                if eligible < PROMISE_MIN_ORDERS:
+                    raise DataInvalid
+                days = _integer(row["recommended_promise_days"])
+                share = _decimal(row["achieved_on_time_share"], nonnegative=True)
+                if days is None or share is None or not 0 <= share <= 1 or float(share) < float(tgt):
+                    raise DataInvalid
+            elif status == "insufficient_sample":
+                if eligible >= PROMISE_MIN_ORDERS or row["recommended_promise_days"] != "" or row["achieved_on_time_share"] != "":
+                    raise DataInvalid
+                days, share = None, None
+            else:
+                raise DataInvalid
+            if target is not None and tgt != target:
+                continue
+            series.append({"customer_state": state, "target_on_time": float(tgt), "status": status,
+                           "recommended_promise_days": days, "achieved_on_time_share": share,
+                           "current_mean_promise_days": mean, "eligible_orders": eligible,
+                           "definition_version": "v1"})
+        return {"definition_version": "v1", "target_on_time": float(target) if target is not None else None,
+                "caveat": PROMISE_CAVEAT, "series": sorted(series, key=lambda item: (item["customer_state"], item["target_on_time"]))}
+

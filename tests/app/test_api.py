@@ -58,7 +58,7 @@ def test_health_openapi_and_exact_route_set(client):
     assert set(paths) == {"/health", "/", "/sales", "/delivery", "/predict",
         "/api/v1/analytics/summary", "/api/v1/analytics/delivery-monthly",
         "/api/v1/analytics/category-item-value", "/api/v1/charts/category-item-counts",
-        "/api/v1/charts/item-price-distribution", "/api/v1/predict"}
+        "/api/v1/charts/item-price-distribution", "/api/v1/analytics/promise-calibration", "/api/v1/predict"}
     assert set(paths["/api/v1/predict"]) == {"post"}
 
 

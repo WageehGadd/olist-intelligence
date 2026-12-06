@@ -76,4 +76,56 @@
     </div>
 </section>
 
+<section class="dashboard-section" aria-labelledby="promise-heading">
+    <h2 class="section-title" id="promise-heading">Delivery Promise Calibrator</h2>
+
+    {% set promise_rows = promise_table | default([]) %}
+    <div class="panel">
+        <h3 class="panel-title">Promise days by state for a target on-time share</h3>
+        <p class="panel-subtitle">
+            Recommended days are the smallest whole-day promise that covered the target share of historical
+            eligible delivered orders in each state. Based on past purchase-to-delivery days.
+        </p>
+        <p class="form-text"><strong>Caveat:</strong> {{ promise_caveat | default("Retrospective planning aid. Not a model input or a prediction.") }}</p>
+
+        {% if promise_rows %}
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <caption>Recommended promise days by state for 80%, 90% and 95% on-time targets</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">State</th>
+                            <th scope="col">Eligible orders</th>
+                            <th scope="col">Current mean promise (days)</th>
+                            <th scope="col">80% on time</th>
+                            <th scope="col">90% on time</th>
+                            <th scope="col">95% on time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in promise_rows %}
+                            <tr>
+                                <th scope="row">{{ row.customer_state }}</th>
+                                <td>{{ row.eligible_orders }}</td>
+                                <td>{{ row.current_mean_promise_days }}</td>
+                                {% for cell in row.cells %}
+                                    <td>{% if cell is none %}—{% elif cell.status == "ok" %}{{ cell.recommended_promise_days }} days{% else %}Insufficient sample{% endif %}</td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {% set title = "No Promise Calibration Available" %}
+            {% if (promise_status | default("unavailable")) == "invalid" %}
+                {% set message = "The promise calibration source failed validation and is hidden." %}
+            {% else %}
+                {% set message = "Promise calibration will appear here when the calibration file is available." %}
+            {% endif %}
+            {% include "partials/_empty_state.html" %}
+        {% endif %}
+    </div>
+</section>
+
 {% endblock %}
