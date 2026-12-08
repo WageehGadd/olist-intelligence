@@ -133,7 +133,7 @@ Each task has one accountable owner. Proposed code paths are planning targets, n
 
 #### V3-17 — Delivery Promise Calibrator (Wageeh; retrospective planning aid)
 
-Status: **In Progress** on `feature/v3-17-promise-calibrator`. Approved 2026-12-06. Hours TBD.
+Status: **Done** — merged into `main` on 2026-12-06 (`a5e51b1`). Approved 2026-12-06. Hours TBD.
 
 - Producer `src/analytics/promise_calibration.py` reads `data/processed/orders_clean.csv` and reconciles the eligible count (96,470) with the Hamza `delay_rate_calendar` denominator; the build stops on mismatch.
 - Per state and target in {0.80, 0.90, 0.95}: the smallest whole-day promise covering the target share of historical purchase-to-delivery days. States with fewer than 200 eligible orders are `insufficient_sample`.
