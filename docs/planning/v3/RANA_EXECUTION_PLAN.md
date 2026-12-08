@@ -126,7 +126,7 @@ For both tasks, mock values remain visibly synthetic. At integration, test every
 
 ## V3-16 — Optional NLP review extension (Rana, hours TBD; not MVP)
 
-Status: **In Progress** — approved by the team lead on 2026-12-08; instructor confirmation not yet recorded (Master Plan §16 item 7). Rana wrote the initial model; Wageeh is co-owner and integrator and completed the contract, route, card, tests and model card. It does not change V3-10 or V3-11 acceptance, and it must not delay V3-14 or V3-15.
+Status: **Done** — merged 2026-12-08, with the human label spot-check still not performed. Approved by the team lead on 2026-12-08; instructor confirmation not yet recorded (Master Plan §16 item 7). Rana wrote the initial model; Wageeh is co-owner and integrator and completed the contract, route, card, tests and model card. It does not change V3-10 or V3-11 acceptance, and it must not delay V3-14 or V3-15.
 
 ### What you deliver
 
