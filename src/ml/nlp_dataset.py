@@ -9,16 +9,15 @@ This module handles:
 - Sequence length selection and padding.
 - Label encoding.
 - PyTorch Dataset creation.
+
+PyTorch and scikit-learn are imported only where they are needed, so
+inference code can import this module in a torch-free environment.
 """
 
 from collections import Counter
 
 import numpy as np
 import pandas as pd
-import torch
-
-from sklearn.model_selection import StratifiedGroupKFold
-from torch.utils.data import Dataset
 
 
 PAD_TOKEN = "<PAD>"
@@ -132,6 +131,8 @@ def split_reviews(
     ).to_numpy()
 
     groups = reviews_df["order_id"].to_numpy()
+
+    from sklearn.model_selection import StratifiedGroupKFold
 
     splitter = StratifiedGroupKFold(
         n_splits=N_SPLIT_FOLDS,
@@ -435,8 +436,8 @@ def encode_labels(
     ]
 
 
-class ReviewDataset(Dataset):
-    """PyTorch Dataset for review text and classification labels."""
+class ReviewDataset:
+    """Map-style dataset for review text and classification labels."""
 
     def __init__(
         self,
@@ -458,6 +459,8 @@ class ReviewDataset(Dataset):
             raise ValueError(
                 "Dataset cannot be empty."
             )
+
+        import torch
 
         input_tensor = torch.tensor(
             input_ids,

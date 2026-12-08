@@ -1,7 +1,8 @@
-import torch
 import pytest
 
-from src.ml.nlp_model import ReviewClassifier, load_checkpoint
+torch = pytest.importorskip("torch")
+
+from src.ml.nlp_model import ReviewClassifier, load_state_dict_model  # noqa: E402
 
 def test_model_output_shapes():
     vocab_size = 1000
@@ -87,36 +88,21 @@ def test_model_rejects_invalid_input_dimensions():
     with pytest.raises(ValueError, match="input_ids must have shape"):
         model(input_ids)
 
-def test_checkpoint_loading(tmp_path):
-    vocab_size = 100
-    model = ReviewClassifier(vocab_size)
+def test_state_dict_loading_reproduces_outputs(tmp_path):
+    config = {"vocab_size": 100, "embedding_dim": 16, "hidden_dim": 8, "num_sentiment_classes": 3}
+    model = ReviewClassifier(vocab_size=100, embedding_dim=16, hidden_dim=8)
     model.eval()
 
-    checkpoint = {
-        "model_state_dict": model.state_dict(),
-        "config": {
-            "vocab_size": vocab_size,
-            "embedding_dim": 128,
-            "hidden_dim": 128,
-            "num_sentiment_classes": 3,
-        },
-    }
+    path = tmp_path / "model.pt"
+    torch.save(model.state_dict(), path)
 
-    checkpoint_path = tmp_path / "test_model.pt"
-    torch.save(checkpoint, checkpoint_path)
-
-    loaded_model, loaded_checkpoint = load_checkpoint(checkpoint_path)
-
-    input_ids = torch.randint(1, vocab_size, (2, 10))
+    loaded = load_state_dict_model(path, config)
+    input_ids = torch.randint(1, 100, (2, 10))
 
     with torch.no_grad():
         original_output = model(input_ids)
-        loaded_output = loaded_model(input_ids)
+        loaded_output = loaded(input_ids)
 
-    assert isinstance(loaded_model, ReviewClassifier)
-    assert loaded_model.training is False
-
+    assert loaded.training is False
     assert torch.allclose(original_output[0], loaded_output[0])
     assert torch.allclose(original_output[1], loaded_output[1])
-
-    assert loaded_checkpoint["config"]["vocab_size"] == vocab_size

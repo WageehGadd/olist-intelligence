@@ -144,19 +144,17 @@ class ReviewClassifier(nn.Module):
 
 
 # ==========================================
-# Checkpoint Loading
+# Weight Loading
 # ==========================================
 
-def load_checkpoint(path, device="cpu"):
-    """Load a saved checkpoint and rebuild the trained model."""
+def load_state_dict_model(path, config):
+    """Rebuild the model from its config and a saved state dict (CPU)."""
 
-    checkpoint = torch.load(
+    state_dict = torch.load(
         path,
-        map_location=device,
+        map_location="cpu",
         weights_only=True,
     )
-
-    config = checkpoint["config"]
 
     model = ReviewClassifier(
         vocab_size=config["vocab_size"],
@@ -165,11 +163,7 @@ def load_checkpoint(path, device="cpu"):
         num_classes=config["num_sentiment_classes"],
     )
 
-    model.load_state_dict(
-        checkpoint["model_state_dict"]
-    )
-
-    model.to(device)
+    model.load_state_dict(state_dict, strict=True)
     model.eval()
 
-    return model, checkpoint
+    return model

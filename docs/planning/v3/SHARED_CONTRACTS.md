@@ -237,9 +237,11 @@ Contract change requires: proposed diff; reason; affected source/receiving owner
 
 - **2026-12-06 — V3-17 Delivery Promise Calibrator (additive).** Adds producer `data/processed/promise_calibration.csv` (§3), endpoint `GET /api/v1/analytics/promise-calibration` with `target` in {0.80, 0.90, 0.95} (§6), and a server-rendered Delivery card. Retrospective planning aid only; not a model input; no existing contract changes.
 
+- **2026-12-08 — V3-16 approved by the team lead and implemented.** `POST /api/v1/analyze-review`, the three local artifacts and the `/predict` analyzer card follow §11 unchanged. Additive detail: `metadata.json` also records SHA-256 checksums of `model.pt` and `vocab.json`. CPU PyTorch is an optional dependency (`requirements-nlp.txt`). Instructor confirmation is not yet recorded.
+
 ## 11. Proposed optional V3-16 review analyzer contracts (not frozen)
 
-Status: **proposed**. Not part of the mandatory MVP. Frozen only after the team-lead decision and instructor confirmation recorded in Master Plan §16 item 7. It adds routes and a local artifact; it does not alter any V3-01 to V3-14 contract.
+Status: **approved by the team lead on 2026-12-08 and implemented as written; not frozen**. Not part of the mandatory MVP. Frozen only after instructor confirmation is also recorded (Master Plan §16 item 7). It adds routes and a local artifact; it does not alter any V3-01 to V3-14 contract.
 
 ### `POST /api/v1/analyze-review`
 

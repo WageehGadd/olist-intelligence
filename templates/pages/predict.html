@@ -120,6 +120,47 @@
 
 </div>
 
+<section class="dashboard-section review-analyzer" aria-labelledby="review-heading">
+    <h2 class="section-title" id="review-heading">Review Sentiment &amp; Delay Complaint Analyzer</h2>
+
+    <div class="row g-4">
+
+        <div class="col-lg-7">
+            <div class="panel">
+                <p class="panel-subtitle">
+                    Optional extension, separate from the delivery prediction above. It reads a Portuguese
+                    customer review. The text is not stored, and its result is never used by the delivery model.
+                </p>
+
+                <form id="review-form" novalidate>
+                    <label for="review-text" class="form-label">Review text (Portuguese)</label>
+                    <textarea class="form-control" id="review-text" rows="5" maxlength="2000" required
+                              aria-describedby="review-help review-error"></textarea>
+                    <div class="form-text" id="review-help">Up to 2000 characters. Do not include personal details.</div>
+                    <div class="invalid-feedback" id="review-error"></div>
+
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-primary" id="review-btn">
+                            <span class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true"></span>
+                            <span class="btn-label">Analyze Review</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div id="review-result" aria-live="polite" aria-atomic="true">
+                <div class="empty-state">
+                    <p class="empty-state-title">No analysis yet</p>
+                    <p class="mb-0">Enter a review and run the analyzer to see the result here.</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</section>
+
 {% endblock %}
 
 {% block scripts %}

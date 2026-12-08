@@ -19,3 +19,13 @@ def predict_with_selected_model(feature_row):
 
 def get_prediction_callable(request: Request):
     return request.app.state.prediction_callable
+
+
+def analyze_with_local_model(review_text: str):
+    """Score a review with the local V3-16 artifacts (PyTorch is loaded lazily)."""
+    from src.ml.predict_nlp_reviews import analyze_review
+    return analyze_review(review_text)
+
+
+def get_review_analyzer(request: Request):
+    return request.app.state.review_analyzer

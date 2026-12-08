@@ -30,6 +30,7 @@ ALLOWED_ENDPOINTS = {
     "/api/v1/analytics/category-item-value",
     "/api/v1/analytics/delivery-monthly",
     "/api/v1/predict",
+    "/api/v1/analyze-review",  # optional V3-16 review analyzer
 }
 
 
@@ -161,9 +162,10 @@ def test_browser_fetches_only_contract_endpoints():
     templates = "\n".join(p.read_text(encoding="utf-8") for p in (TEMPLATES / "pages").glob("*.html"))
 
     urls = set(re.findall(r'data-period-endpoint="([^"]+)"', templates))
-    urls.add(re.search(r'PREDICT_URL = "([^"]+)"', predict).group(1))
+    urls.update(re.findall(r'[A-Z_]+_URL = "([^"]+)"', predict))
 
-    assert urls == {"/api/v1/analytics/category-item-value", "/api/v1/analytics/delivery-monthly", "/api/v1/predict"}
+    assert urls == {"/api/v1/analytics/category-item-value", "/api/v1/analytics/delivery-monthly", "/api/v1/predict",
+                    "/api/v1/analyze-review"}
     assert urls <= ALLOWED_ENDPOINTS
     assert "fetch(" in charts and "fetch(" in predict
     # no local file reads from the browser

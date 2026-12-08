@@ -25,7 +25,6 @@ DATASET_PATH = (
     PROJECT_ROOT
     / "data"
     / "raw"
-    / "raw"
     / "olist_order_reviews_dataset.csv"
 )
 
@@ -63,29 +62,93 @@ SENTIMENT_MAPPING = {
 
 
 # ------------------------------------------------------------
-# Delivery Complaint Patterns
+# Delivery Complaint Rules
 # ------------------------------------------------------------
 
-# Patterns indicating that no delivery delay occurred.
-NO_DELAY_PATTERNS = [
-    r"\bn[ãa]o\s+(?:demor(?:ou|aram)|atras(?:ou|aram))\b",
-    r"\bn[ãa]o\s+houve\s+atraso\b",
-    r"\bsem\s+atraso\b",
+# Label 1 means the text complains that delivery was late or slow, or
+# that some or all ordered goods were not received. Slowness is not
+# counted when the text itself says it still arrived within the
+# promised date ("demorou, mas chegou antes do prazo"). The rules are applied to the lowercased raw message, so
+# punctuation stops a negation from reaching into the next clause.
+COMPLAINT_RULES_VERSION = "delivery-complaint-rules-v2"
 
-    # Avoid removing "chegou no prazo" from
-    # "não chegou no prazo".
-    r"(?<!n[ãa]o )\bchegou\s+(?:no|dentro\s+do)\s+prazo\b",
+_NEG = r"(?:n[ãa]o|naõ|ñ|nunca|nem|jamais|n(?=\s+(?:recebi|chegou|chegaram|foi|entreg)))"
 
-    r"\bentrega\s+no\s+prazo\b",
+# Spans that deny a problem. They are removed before the search.
+NO_COMPLAINT_PATTERNS = [
+    # "não demorou", "nunca atrasou", "não chegou atrasado", "não houve atraso"
+    rf"\b{_NEG}\s+(?:(?:me|foi|foram|chegou|chegaram|houve|teve|tive|ocorreu|veio|vai|ia|entregue)\s+){{0,2}}"
+    r"(?:com\s+)?(?:(?:nenhum|nenhuma|qualquer|um|uma|muito|muita)\s+)?(?:atra[sz]\w*|demor\w*)",
+
+    # "sem atrasos", "sem nenhum atraso", "sem demora", "nenhum atraso"
+    r"\b(?:sem|nenhum|nenhuma|zero)\s+(?:(?:nenhum|nenhuma|qualquer|tipo\s+de)\s+)?(?:atra[sz]\w*|demora\w*)",
+
+    # "demorou um pouco, mas chegou antes do prazo": slow, yet inside the promise
+    r"\bdemor\w*[\s,]+(?:(?:um|pouco|pouquinho|muito|bastante|para|pra|a|chegar|entregar|mas|porém|porem|"
+    r"ainda|assim|chegou|veio|foi|entregue|bem)[\s,]+){0,7}(?:antes\s+do|dentro\s+do|no)\s+prazo\b",
+
+    # the promised date has not been reached: "ainda não venceu o prazo"
+    rf"\b{_NEG}\s+(?:chegou|venceu|passou|acabou|terminou)\s+(?:(?:o|a)\s+)?(?:prazo|data)\b",
+
+    # "não chegou a funcionar", "não chegou como esperado": the goods did arrive
+    rf"\b{_NEG}\s+(?:chegou|chegaram)\s+(?:a\s+(?!(?:minha|meu|mim|nossa|nosso|casa|tempo|data|ser\s+entregue)\b)\w+|"
+    r"aos\s+pés|perto|como\b|conforme|com\b|igual|do\s+jeito|da\s+forma)",
+
+    # slowness of the product itself: "demora para fazer efeito"
+    r"\bdemor\w*\s+(?:(?:um|pouco|alguns|dias|muito|para|pra|a)\s+){0,5}"
+    r"(?:fazer\s+efeito|secar|carregar|esquentar|ligar)\b",
+
+    # slowness of customer service or tracking, not of the delivery
+    r"\bdemor\w*\s+(?:(?:um|pouco|muito|alguns|\d+|dias|para|pra|a|em|me)\s+){0,6}"
+    r"(?:(?:dar|responder|atualizar)\b(?:\s+(?:um\s+)?(?:retorno|resposta|o\s+rastreamento))?)",
+
+    # a different item arrived: "não recebi o que comprei, recebi outro"
+    rf"\b{_NEG}\s+recebi\s+(?:o\s+(?:produto\s+)?)?que\s+(?:eu\s+)?(?:comprei|pedi|escolhi|solicitei)\b"
+    r"(?=[\s,]+(?:e\s+|mas\s+|sim\s+)?recebi\b)",
+    rf"\b{_NEG}\s+recebi\s+(?:o\s+)?(?:produto\s+)?(?:correto|certo|conforme|como\b|igual)",
+
+    # something other than the goods was not received
+    rf"\b{_NEG}\s+(?:(?:me|ainda|foi)\s+)?(?:recebi|recebemos|recebido|chegou|veio|enviaram|mandaram|entregaram)\s+"
+    r"(?:(?:a|o|as|os|um|uma|nenhum|nenhuma|minha|meu)\s+)?"
+    r"(?:nota|nf\b|boleto|resposta|retorno|e-?mail|estorno|reembolso|dinheiro|valor|cup(?:om|ons)|contato|satisfa\w+|manual)",
 ]
 
-
-# Patterns indicating a potential delivery delay.
 DELAY_PATTERNS = [
-    r"\batras(?:o|os|ou|aram|ad[oa]s?)\b",
-    r"\bfora\s+do\s+prazo\b",
-    r"\bdemor(?:ou|aram)\b",
-    r"\bn[ãa]o\s+chegou\s+(?:no|dentro\s+do)\s+prazo\b",
+    r"\batra[sz](?:o|os|ou|aram|ad[oa]s?|ando|ar|a|am)\b",
+    r"\bdemor(?:a|as|ou|aram|ando|ad[oa]s?|ava|ar|aram)\b",
+    r"\b(?:fora|depois|além|alem)\s+do\s+prazo\b",
+    r"\b(?:após|apos)\s+o\s+prazo\b",
+    r"\b(?:passou|passaram|passado|venceu|expirou|estourou|ultrapass\w+)\s+(?:(?:o|do|todo|muito)\s+){0,2}prazo\b",
+    r"\bprazo\s+(?:de\s+entrega\s+)?(?:já\s+|ja\s+)?(?:venceu|expirou|passou|estourou|acabou|esgotou)\b",
+    rf"\b{_NEG}\s+(?:\w+\s+)?(?:cumpr\w+|respeit\w+)\s+(?:com\s+)?(?:(?:o|os|a)\s+)?(?:prazos?|data)\b",
+    r"\bprazo\s+(?:de\s+entrega\s+)?n[ãa]o\s+(?:foi\s+)?(?:cumprido|respeitado|obedecido)\b",
+]
+
+NON_RECEIPT_PATTERNS = [
+    # "não recebi", "ainda não chegou", "não foi entregue", "nunca chegou"
+    rf"\b{_NEG}\s+(?:(?:o|a|os|as|me|nos|foi|foram|fui|ainda|tinha|havia|até|ate|agora)\s+){{0,3}}"
+    r"(?:recebi|recebemos|recebeu|recebido|recebida|chegou|chegaram|chegado|entregue|entregues|entregado|entregaram|entregou)\b",
+
+    r"\b(?:aguardando|esperando|aguardo)\s+(?:(?:o|a|os|as|meu|minha|pelo|pela|até|agora)\s+){0,2}"
+    r"(?:produtos?|pedido|entrega|mercadoria|encomenda|chegar|receber)\b",
+
+    r"\bextravi(?:ou|ado|ada|aram)\b",
+
+    r"\bnada\s+(?:de\s+)?(?:chegou|chegar|recebi)\b",
+    r"\b(?:e|até\s+agora|ate\s+agora|até\s+hoje|ate\s+hoje)\s+nada\s+d[eo]\s+(?:produto|pedido|mercadoria|encomenda|entrega)\b",
+    rf"\b{_NEG}\s+receber\s+(?:o|a|meu|minha)\s+(?:produto|pedido|mercadoria|encomenda)\b",
+    r"\brecebi\s+(?:s[óo]\s+|apenas\s+|somente\s+)?parte\s+d[oa]\s+(?:pedido|compra|encomenda)\b",
+    rf"\b{_NEG}\s+(?:foi\s+feita|houve)\s+(?:a\s+)?entrega\b",
+    rf"\b{_NEG}\s+(?:me\s+)?(?:enviaram|enviou|mandaram|mandou)\s+(?:o|a|meu|minha)\s+"
+    r"(?:produto|pedido|mercadoria|encomenda)\b",
+
+    # part of the order is missing: "só recebi um", "recebi apenas 1", "somente um foi entregue"
+    r"\b(?:s[óo]|apenas|somente)\s+(?:recebi|chegou|chegaram|veio|vieram|entregaram|foi\s+entregue)\s+"
+    r"(?:um|uma|dois|duas|0?\d|metade|parte)\b(?!\s+(?:dias?|semanas?|pouco))",
+    r"\b(?:recebi|recebemos|chegou|chegaram|veio|vieram|entregaram)\s+(?:s[óo]|apenas|somente)\s+"
+    r"(?:um|uma|dois|duas|0?\d|metade|parte)\b(?!\s+(?:dias?|semanas?|pouco))",
+    r"\b(?:s[óo]|apenas|somente)\s+(?:um|uma|0?1)\s+(?:\w+\s+)?(?:foi\s+entregue|chegou|veio)\b",
+    r"\brecebi\s+(?:s[óo]\s+|apenas\s+|somente\s+)?metade\b",
 ]
 
 
@@ -152,8 +215,10 @@ def remove_duplicate_reviews(
 
     Keep the first occurrence of each review_id.
 
-    The project data audit confirmed that the duplicate records
-    previously identified were exact duplicates.
+    In the source data a repeated review_id is not an exact duplicate
+    row: the same review is attached to more than one order_id.
+    Keeping one row per review_id prevents one review text from
+    being counted twice or landing in two splits.
     """
 
     if "review_id" not in reviews_df.columns:
@@ -521,41 +586,32 @@ def detect_delay_complaint(
     text: str,
 ) -> int:
     """
-    Detect potential delivery delay complaints using
-    Portuguese regular expressions.
+    Weak label for a delivery complaint (delay or non-receipt).
 
     Returns:
-        1: A potential delay complaint was detected.
-        0: No delay expression was detected.
+        1: A delay or non-receipt expression was found.
+        0: No such expression was found.
 
-    The function expects cleaned text.
+    Accepts raw or cleaned text. Raw text is preferred because its
+    punctuation separates clauses.
 
     Important:
-    Returning 0 does not prove that the review contains
-    no delivery complaint. The rules cover only known patterns.
+    Returning 0 does not prove that the review contains no delivery
+    complaint. The rules cover only known patterns.
     """
 
     if not isinstance(text, str) or not text.strip():
         return 0
 
-    remaining_text = text
+    remaining_text = text.lower()
 
-    # First remove expressions explicitly indicating no delay.
-    for pattern in NO_DELAY_PATTERNS:
+    # First remove expressions that deny a problem.
+    for pattern in NO_COMPLAINT_PATTERNS:
+        remaining_text = re.sub(pattern, " | ", remaining_text)
 
-        remaining_text = re.sub(
-            pattern,
-            " ",
-            remaining_text,
-        )
-
-    # Then search for delay expressions in the remaining text.
-    for pattern in DELAY_PATTERNS:
-
-        if re.search(
-            pattern,
-            remaining_text,
-        ):
+    # Then search for delay or non-receipt expressions.
+    for pattern in DELAY_PATTERNS + NON_RECEIPT_PATTERNS:
+        if re.search(pattern, remaining_text):
             return 1
 
     return 0
@@ -565,7 +621,9 @@ def create_delay_complaint_labels(
     processed_df: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Generate weak delivery complaint labels from cleaned text.
+    Generate weak delivery complaint labels.
+
+    The raw message is used when present, otherwise cleaned_text.
     """
 
     if "cleaned_text" not in processed_df.columns:
@@ -573,10 +631,16 @@ def create_delay_complaint_labels(
             "The dataset must contain cleaned_text."
         )
 
+    source_column = (
+        "review_comment_message"
+        if "review_comment_message" in processed_df.columns
+        else "cleaned_text"
+    )
+
     labeled_df = processed_df.copy()
 
     labeled_df["is_delivery_complaint"] = (
-        labeled_df["cleaned_text"]
+        labeled_df[source_column]
         .apply(detect_delay_complaint)
     )
 

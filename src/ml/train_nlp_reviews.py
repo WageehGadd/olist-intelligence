@@ -15,8 +15,14 @@ All metrics measure agreement with weak labels:
 These metrics are not verified real-world accuracy.
 """
 
+import hashlib
+import io
 import json
+import os
 import random
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -28,6 +34,7 @@ from sklearn.metrics import (
     f1_score,
     precision_score,
     recall_score,
+    roc_auc_score,
 )
 
 from torch.utils.data import DataLoader
@@ -50,11 +57,19 @@ from src.ml.nlp_model import (
     HIDDEN_DIM,
     NUM_CLASSES,
     ReviewClassifier,
-    load_checkpoint,
+)
+
+from src.ml.predict_nlp_reviews import (
+    METADATA_FILE,
+    MODEL_FILE,
+    SCHEMA_VERSION,
+    VOCAB_FILE,
+    load_nlp_model,
 )
 
 from src.ml.nlp_reviews import (
     ARTIFACTS_DIR,
+    COMPLAINT_RULES_VERSION,
     build_labeled_reviews,
 )
 
@@ -68,10 +83,6 @@ NUM_EPOCHS = 10
 LEARNING_RATE = 1e-3
 BATCH_SIZE = 32
 MIN_WORD_FREQ = 2
-
-MODEL_PATH = ARTIFACTS_DIR / "model.pt"
-VOCAB_PATH = ARTIFACTS_DIR / "vocab.json"
-METADATA_PATH = ARTIFACTS_DIR / "metadata.json"
 
 DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
@@ -88,6 +99,16 @@ EVALUATION_NOTE = (
     "from regex rules). They are not validated against "
     "human ground truth."
 )
+
+LABEL_DEFINITIONS = {
+    "sentiment": (
+        "Weak label from review_score: 1-2 negative, 3 neutral, 4-5 positive."
+    ),
+    "delivery_complaint": (
+        f"Weak label from {COMPLAINT_RULES_VERSION}: 1 when the message reports "
+        "late or slow delivery, or ordered goods not received; otherwise 0."
+    ),
+}
 
 
 # ==========================================
@@ -318,6 +339,29 @@ def prepare_data():
 
     print(f"Positive weight: {pos_weight_value:.4f}")
 
+    train_texts = set(train_df["cleaned_text"])
+    split_frames = [("train", train_df), ("validation", val_df), ("test", test_df)]
+
+    split_summary = {
+        name: {
+            "reviews": int(len(split_df)),
+            "orders": int(split_df["order_id"].nunique()),
+            "sentiment": {
+                label: int((split_df["sentiment"] == label).sum())
+                for label in SENTIMENT_TO_ID
+            },
+            "delivery_complaints": int(split_df["is_delivery_complaint"].sum()),
+        }
+        for name, split_df in split_frames
+    }
+
+    for name, split_df in split_frames[1:]:
+        split_summary[name]["share_of_texts_also_in_train"] = float(
+            split_df["cleaned_text"].isin(train_texts).mean()
+        )
+
+    split_summary["train"]["share_truncated"] = float(truncated.mean())
+
     print("\nData preparation completed successfully.")
 
     return {
@@ -328,6 +372,10 @@ def prepare_data():
         "max_length": max_length,
         "pos_weight": pos_weight,
         "pos_weight_value": pos_weight_value,
+        "split_summary": split_summary,
+        "test_text_unseen": (
+            ~test_df["cleaned_text"].isin(train_texts)
+        ).to_numpy(),
     }
 
 
@@ -564,7 +612,7 @@ def compute_metrics(results, threshold):
 
         "complaint_loss": float(results["complaint_loss"]),
 
-        "sentiment_macro_f1": float(
+        "macro_f1": float(
             f1_score(
                 results["sentiment_labels"],
                 results["sentiment_preds"],
@@ -614,6 +662,14 @@ def compute_metrics(results, threshold):
 
         "complaint_average_precision": float(
             average_precision_score(
+                complaint_labels,
+                results["complaint_probs"],
+            )
+        ),
+
+        # ROC-AUC of the delivery-complaint probability.
+        "roc_auc": float(
+            roc_auc_score(
                 complaint_labels,
                 results["complaint_probs"],
             )
@@ -669,7 +725,7 @@ def print_metrics(title, metrics):
 
     print(
         f"  Sentiment Macro-F1: "
-        f"{metrics['sentiment_macro_f1']:.4f}"
+        f"{metrics['macro_f1']:.4f}"
     )
 
     print(
@@ -707,6 +763,8 @@ def print_metrics(title, metrics):
         f"{metrics['complaint_average_precision']:.4f}"
     )
 
+    print(f"  Complaint ROC-AUC: {metrics['roc_auc']:.4f}")
+
     print(
         f"  Complaint Confusion Matrix: "
         f"{metrics['complaint_confusion_matrix']}"
@@ -714,54 +772,104 @@ def print_metrics(title, metrics):
 
 
 # ==========================================
-# 10. Checkpoint Verification
+# 10. Artifact Writing and Verification
 # ==========================================
 
-def verify_checkpoint(model, loader):
-    """Verify that the saved checkpoint reproduces model outputs."""
+def _replace_file(path, content):
+    """Write bytes to a temporary file, then replace the target."""
 
-    loaded_model, _ = load_checkpoint(
-        MODEL_PATH,
-        DEVICE,
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def save_artifacts(directory, state_dict, vocabulary, metadata):
+    """Write model.pt (state dict only), vocab.json and metadata.json.
+
+    metadata.json holds the checksums of the other two files and is written
+    last, so a partly written set is rejected at load time.
+    """
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+
+    buffer = io.BytesIO()
+    torch.save(state_dict, buffer)
+
+    contents = {
+        MODEL_FILE: buffer.getvalue(),
+        VOCAB_FILE: json.dumps(
+            vocabulary, ensure_ascii=False, indent=2
+        ).encode("utf-8"),
+    }
+
+    checksums = {
+        name: hashlib.sha256(content).hexdigest()
+        for name, content in contents.items()
+    }
+
+    trained_at = datetime.now(timezone.utc).replace(microsecond=0)
+
+    metadata = {
+        **metadata,
+        "schema_version": SCHEMA_VERSION,
+        "model_version": (
+            f"nlp-review-bilstm-attn-{trained_at:%Y%m%d}-"
+            f"{checksums[MODEL_FILE][:8]}"
+        ),
+        "trained_at_utc": trained_at.isoformat(),
+        "artifact_sha256": checksums,
+    }
+
+    for name, content in contents.items():
+        _replace_file(directory / name, content)
+
+    _replace_file(
+        directory / METADATA_FILE,
+        json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8"),
     )
 
-    sample_batch = next(iter(loader))
+    return metadata
 
-    input_ids = sample_batch["input_ids"].to(DEVICE)
 
+def verify_artifacts(model, loader, directory):
+    """Verify that the saved artifacts reproduce the model outputs."""
+
+    loaded_model = load_nlp_model(directory)["model"]
+
+    input_ids = next(iter(loader))["input_ids"]
+
+    model = model.to("cpu")
     model.eval()
-    loaded_model.eval()
 
     with torch.no_grad():
-
         original_outputs = model(input_ids)
-
         loaded_outputs = loaded_model(input_ids)
 
-    for original, loaded in zip(
-        original_outputs,
-        loaded_outputs,
-    ):
+    for original, loaded in zip(original_outputs, loaded_outputs):
 
-        if not torch.allclose(
-            original,
-            loaded,
-            atol=1e-6,
-        ):
-
+        if not torch.allclose(original, loaded, atol=1e-6):
             raise RuntimeError(
-                "Loaded checkpoint does not match "
-                "the original model outputs."
+                "Saved artifacts do not match the original model outputs."
             )
 
-    print("Checkpoint reload verification passed.")
+    print("Artifact reload verification passed.")
 
 
 # ==========================================
 # 11. Main Training Pipeline
 # ==========================================
 
-if __name__ == "__main__":
+def main():
 
     print("\nStarting NLP training pipeline...")
 
@@ -833,7 +941,7 @@ if __name__ == "__main__":
 
         # Threshold-independent model selection.
         selection_score = (
-            val_metrics["sentiment_macro_f1"]
+            val_metrics["macro_f1"]
             + val_metrics["complaint_average_precision"]
         ) / 2
 
@@ -866,9 +974,7 @@ if __name__ == "__main__":
 
             "validation_loss": val_metrics["total_loss"],
 
-            "sentiment_macro_f1": val_metrics[
-                "sentiment_macro_f1"
-            ],
+            "macro_f1": val_metrics["macro_f1"],
 
             "complaint_average_precision": val_metrics[
                 "complaint_average_precision"
@@ -903,7 +1009,7 @@ if __name__ == "__main__":
 
         print(
             f"Sentiment Macro-F1: "
-            f"{val_metrics['sentiment_macro_f1']:.4f}"
+            f"{val_metrics['macro_f1']:.4f}"
         )
 
         print(
@@ -992,133 +1098,82 @@ if __name__ == "__main__":
 
     print(f"\nEvaluation Note: {EVALUATION_NOTE}")
 
+    # Same frozen predictions, restricted to texts never seen in training.
+    unseen = data["test_text_unseen"]
+
+    test_unseen_metrics = compute_metrics(
+        {
+            **test_results,
+            "sentiment_labels": test_results["sentiment_labels"][unseen],
+            "sentiment_preds": test_results["sentiment_preds"][unseen],
+            "complaint_labels": test_results["complaint_labels"][unseen],
+            "complaint_probs": test_results["complaint_probs"][unseen],
+        },
+        threshold,
+    )
+
+    # Losses were computed on the whole test set, not on this subset.
+    for key in ("total_loss", "sentiment_loss", "complaint_loss"):
+        test_unseen_metrics.pop(key)
+
+    print_metrics(
+        "Test Metrics (texts not present in training)",
+        test_unseen_metrics,
+    )
+
     # ======================================
     # Save Artifacts
     # ======================================
 
-    ARTIFACTS_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    checkpoint = {
-
-        "model_state_dict": best_state,
-
-        "vocabulary": data["vocabulary"],
-
-        "config": {
-            "vocab_size": len(data["vocabulary"]),
-            "embedding_dim": EMBEDDING_DIM,
-            "hidden_dim": HIDDEN_DIM,
-            "num_sentiment_classes": NUM_CLASSES,
-            "max_sequence_length": data["max_length"],
+    metadata = save_artifacts(
+        ARTIFACTS_DIR,
+        best_state,
+        data["vocabulary"],
+        {
+            "model_name": "ReviewClassifier",
+            "label_definitions": LABEL_DEFINITIONS,
+            "config": {
+                "vocab_size": len(data["vocabulary"]),
+                "embedding_dim": EMBEDDING_DIM,
+                "hidden_dim": HIDDEN_DIM,
+                "num_sentiment_classes": NUM_CLASSES,
+                "max_sequence_length": data["max_length"],
+            },
+            "sentiment_labels": SENTIMENT_TO_ID,
+            "complaint_threshold": threshold,
+            "training_config": {
+                "random_seed": RANDOM_SEED,
+                "num_epochs": NUM_EPOCHS,
+                "learning_rate": LEARNING_RATE,
+                "batch_size": BATCH_SIZE,
+                "min_word_freq": MIN_WORD_FREQ,
+                "length_percentile": LENGTH_PERCENTILE,
+                "max_allowed_sequence_length": MAX_ALLOWED_SEQUENCE_LENGTH,
+                "complaint_pos_weight": float(data["pos_weight_value"]),
+                "split": "Group split by order_id, 70/15/15",
+                "device": str(DEVICE),
+                "torch_version": str(torch.__version__),
+            },
+            "split_summary": data["split_summary"],
+            "best_epoch": best_epoch,
+            "best_validation_selection_score": float(best_score),
+            "metrics": {
+                "validation": validation_metrics,
+                "test": test_metrics,
+                "test_unseen_text": test_unseen_metrics,
+            },
+            "history": history,
+            "evaluation_note": EVALUATION_NOTE,
         },
-
-        "sentiment_labels": SENTIMENT_TO_ID,
-
-        "complaint_threshold": threshold,
-
-        "training_config": {
-            "random_seed": RANDOM_SEED,
-            "num_epochs": NUM_EPOCHS,
-            "learning_rate": LEARNING_RATE,
-            "batch_size": BATCH_SIZE,
-            "min_word_freq": MIN_WORD_FREQ,
-            "length_percentile": LENGTH_PERCENTILE,
-            "max_allowed_sequence_length": (
-                MAX_ALLOWED_SEQUENCE_LENGTH
-            ),
-            "complaint_pos_weight": float(
-                data["pos_weight_value"]
-            ),
-            "split": "Group split by order_id, 70/15/15",
-        },
-
-        "best_epoch": best_epoch,
-
-        "best_validation_selection_score": float(
-            best_score
-        ),
-
-        "validation_metrics": validation_metrics,
-
-        "test_metrics": test_metrics,
-    }
-
-    torch.save(
-        checkpoint,
-        MODEL_PATH,
     )
 
-    print(
-        f"\nCheckpoint saved to: {MODEL_PATH}"
-    )
+    print(f"\nArtifacts saved to: {ARTIFACTS_DIR}")
+    print(f"Model version: {metadata['model_version']}")
 
-    # Save vocabulary separately.
-    with VOCAB_PATH.open(
-        "w",
-        encoding="utf-8",
-    ) as vocab_file:
-
-        json.dump(
-            data["vocabulary"],
-            vocab_file,
-            ensure_ascii=False,
-            indent=4,
-        )
-
-    # Save JSON-compatible metadata.
-    metadata = {
-        key: value
-        for key, value in checkpoint.items()
-        if key not in (
-            "model_state_dict",
-            "vocabulary",
-        )
-    }
-
-    metadata["model_name"] = "ReviewClassifier"
-
-    metadata["device"] = str(DEVICE)
-
-    metadata["history"] = history
-
-    metadata["labeling_notes"] = {
-        "sentiment": (
-            "Weak labels derived from review_score."
-        ),
-        "delivery_complaint": (
-            "Rule-based weak labels, not human-verified."
-        ),
-    }
-
-    metadata["evaluation_note"] = EVALUATION_NOTE
-
-    with METADATA_PATH.open(
-        "w",
-        encoding="utf-8",
-    ) as metadata_file:
-
-        json.dump(
-            metadata,
-            metadata_file,
-            ensure_ascii=False,
-            indent=4,
-        )
-
-    print(
-        f"Vocabulary saved to: {VOCAB_PATH}"
-    )
-
-    print(
-        f"Metadata saved to: {METADATA_PATH}"
-    )
-
-    # Verify checkpoint loading and model outputs.
-    verify_checkpoint(
-        model,
-        data["val_loader"],
-    )
+    verify_artifacts(model, data["val_loader"], ARTIFACTS_DIR)
 
     print("\nTraining process finished successfully.")
+
+
+if __name__ == "__main__":
+    main()

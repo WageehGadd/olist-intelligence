@@ -1,8 +1,8 @@
 """Typed response and request contracts for the Olist FastAPI application."""
 from datetime import date
-from typing import Generic, Literal, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, StringConstraints, field_validator, model_validator
 
 from src.ml.features import BRAZIL_UFS, FeatureInputError, parse_purchase_timestamp
 
@@ -156,3 +156,26 @@ PREDICTION_NOTICE = (
     "Retrospective academic estimate conditional on historically eligible delivered orders. "
     "It is not validated for live all-order predictions, and probability calibration has not been established."
 )
+
+
+class ReviewAnalysisRequest(BaseModel):
+    """V3-16 request: one review, 1 to 2000 characters after trimming."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    review_text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ReviewToken(StrictModel):
+    token: str
+    attention: float = Field(ge=0, le=1, allow_inf_nan=False)
+
+
+class ReviewAnalysisResponse(StrictModel):
+    sentiment: Literal["negative", "neutral", "positive"]
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    is_delivery_complaint: bool
+    delay_complaint_prob: float = Field(ge=0, le=1, allow_inf_nan=False)
+    top_tokens: list[ReviewToken] = Field(max_length=10)
+    model_version: str = Field(min_length=1)
+    notice: str = Field(min_length=1)
