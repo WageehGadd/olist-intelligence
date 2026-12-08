@@ -193,7 +193,7 @@ Based on the repository history and task records.
 
 | Member | Contribution |
 |---|---|
-| Hamza | SQLite schema and loader (V3-02); first KPI implementation (V3-03). Both were revised during review, and the merged KPI code was reworked by Wageeh |
+| Hamza | Designed and implemented the SQLite warehouse (V3-02) and the anti-inflation KPI queries (V3-03), with review corrections by Wageeh. Wageeh integrated the strict schema reader and API endpoints on top of them |
 | Hasnaa | Cleaning script and tests (V3-04); EDA script, tests and findings (V3-05). Wageeh completed the cleaning report and edge cases |
 | Rana | UI shell and four pages (V3-10, V3-11); initial review model (V3-16). Wageeh completed period selectors, preview, and the review contract, route, card, tests and model card |
 | Wageeh | Scope and contracts (V3-01); delivery population, features, models and selection (V3-06 to V3-09); API and prediction (V3-12, V3-13); integration (V3-14); report and demo script (V3-15); calibrator (V3-17); reviews and merges |

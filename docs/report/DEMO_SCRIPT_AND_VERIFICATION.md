@@ -162,7 +162,15 @@ Values were recomputed from the raw CSVs and compared with the producer files, e
 | Review API against direct inference (4 invented sentences) | 4 |
 | **Total** | **2,666, with 0 mismatches** |
 
-The reconciliation script was a temporary verification script and is not in the repository, so this check cannot be rerun from a clone.
+Rerun it from the repository root, after the [build steps](../app/README.md#run-from-raw-data):
+
+```bash
+.venv/bin/python scripts/verify_reconciliation.py
+```
+
+It only reads files, starts no server and takes a few seconds. It ends with `TOTAL 2666 FAILURES 0`. It exits with 1 on a mismatch and 2 if the data or delivery model is not ready. Without the optional review model it skips 4 checks and ends with 2,662. The counts belong to this dataset.
+
+The table was first produced during V3-14 by a temporary script. [`scripts/verify_reconciliation.py`](../../scripts/verify_reconciliation.py) is the repository version of those checks; its run on 2026-12-08 gave the same count in every group.
 
 ### Raw-data rebuild
 

@@ -124,6 +124,14 @@ A clean export of the repository plus the nine raw files was built with the comm
 
 Values were recomputed independently from the raw CSVs, then compared with the producer CSVs, every API response (all 26 period values) and the rendered pages. **2,666 checks, 0 mismatches**, on both the working copy and the rebuild.
 
+To rerun these checks on your own build:
+
+```sh
+.venv/bin/python scripts/verify_reconciliation.py
+```
+
+It only reads files and exits non-zero on a mismatch or a missing build output. The [verification record](../report/DEMO_SCRIPT_AND_VERIFICATION.md#end-to-end-reconciliation) explains the result.
+
 | Page | Reconciled against | All-period values |
 |---|---|---|
 | `/` | `sql_kpis.csv` | 99,441 orders; 96,096 unique customers; 96,478 delivered; item value BRL 13,221,498.11; freight BRL 2,198,275.64; total BRL 15,419,773.75 |
