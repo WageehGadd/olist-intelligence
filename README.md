@@ -7,6 +7,7 @@ An academic e-commerce analytics and predictive-intelligence demonstration using
 ## Start here
 
 - [V3 Team Start Here](docs/planning/TEAM_START_HERE.md)
+- [Final project report](docs/report/FINAL_PROJECT_REPORT.md) and [demo script, verification record and rehearsal checklist](docs/report/DEMO_SCRIPT_AND_VERIFICATION.md)
 - [V3 Master Execution Plan](docs/planning/v3/MASTER_EXECUTION_PLAN_V3.md)
 - [Canonical V3 Task Ledger](docs/planning/v3/OLIST_INTELLIGENCE_TASK_LEDGER_V3.csv)
 - [Frozen Shared Contracts v1](docs/planning/v3/SHARED_CONTRACTS.md)
@@ -25,7 +26,7 @@ V3 combines SQLite business KPIs, data cleaning and EDA, a retrospective deliver
 | V3-10, V3-11 | UI shell, four pages, charts, form (Rana) | Completed |
 | V3-12, V3-13 | Application, analytics API, prediction endpoint | Completed |
 | V3-14 | Integration and end-to-end reconciliation | Done |
-| V3-15 | Verification record, report, demonstration | Not started |
+| V3-15 | Verification record, report, demo script | Done; live team rehearsal still to be held |
 | V3-16 | Optional review sentiment and delay-complaint analyzer (not MVP) | Done, with documented limitations; instructor confirmation not recorded |
 | V3-17 | Delivery Promise Calibrator (retrospective planning aid) | Done |
 

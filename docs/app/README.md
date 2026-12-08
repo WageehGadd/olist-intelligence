@@ -165,6 +165,6 @@ Application and presentation:
 
 Project:
 
-- V3-15 (verification record, report, demo rehearsal) has not started.
+- The V3-15 [report](../report/FINAL_PROJECT_REPORT.md) and [demo script](../report/DEMO_SCRIPT_AND_VERIFICATION.md) are written; the live team rehearsal has not been held.
 - Written evidence of instructor approval for the V3 scope has not been supplied (Master Plan §16 item 1).
 - Setup on teammates' machines has not been verified.
