@@ -239,6 +239,8 @@ Contract change requires: proposed diff; reason; affected source/receiving owner
 
 - **2026-12-08 — V3-16 approved by the team lead and implemented.** `POST /api/v1/analyze-review`, the three local artifacts and the `/predict` analyzer card follow §11 unchanged. Additive detail: `metadata.json` also records SHA-256 checksums of `model.pt` and `vocab.json`. CPU PyTorch is an optional dependency (`requirements-nlp.txt`). Instructor confirmation is not yet recorded.
 
+- **2026-12-08 — V3-14 integration verified; no contract change.** The Sales period selector now keeps only the selected period's rows from `category-item-value`, whose `all` response is the full series (§6). `requirements-app.txt` pins pandas, NumPy, scikit-learn and joblib.
+
 ## 11. Proposed optional V3-16 review analyzer contracts (not frozen)
 
 Status: **approved by the team lead on 2026-12-08 and implemented as written; not frozen**. Not part of the mandatory MVP. Frozen only after instructor confirmation is also recorded (Master Plan §16 item 7). It adds routes and a local artifact; it does not alter any V3-01 to V3-14 contract.

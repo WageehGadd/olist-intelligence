@@ -1,7 +1,12 @@
-# V3-12 runtime and TestClient dependencies; validated with Python 3.10.20.
+# Application, data-pipeline and TestClient dependencies; validated with Python 3.10.20.
 fastapi==0.162.5
 starlette==1.7.0
 pydantic==2.14.3
 httpx==0.28.1
 jinja2==3.1.6
 uvicorn==0.54.0
+# Needed to import the app (shared feature builder), run the data/ML producers and load the delivery model.
+pandas==2.3.3
+numpy==2.2.6
+scikit-learn==1.7.2
+joblib==1.6.0

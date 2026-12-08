@@ -14,17 +14,62 @@ An academic e-commerce analytics and predictive-intelligence demonstration using
 
 ## Project scope and status
 
-V3 combines SQLite business KPIs, data cleaning and EDA, a retrospective delivered-order delivery-delay task, and one FastAPI application serving Jinja2/Bootstrap pages. The model work compares Logistic Regression and Random Forest with the required small MLP on the same chronological evaluation design. It does not reinstate React, CNN/BERT review modeling, RFM/customer prediction, or production CI/CD/deployment scope.
+V3 combines SQLite business KPIs, data cleaning and EDA, a retrospective delivered-order delivery-delay task, and one FastAPI application serving Jinja2/Bootstrap pages. The model work compares Logistic Regression, Random Forest and a small MLP on the same chronological split; Logistic Regression was selected. It does not include React, RFM/customer prediction, or production CI/CD/deployment scope.
 
-The V3 ledger records **V3-01, V3-06, V3-07, and V3-08 as Completed**. Other tasks remain `Planned — Not Started` in that ledger. Wageeh's remaining tasks are V3-09, V3-12, V3-13, V3-14, and V3-15; Hamza owns V3-02/03, Hasnaa V3-04/05, and Rana V3-10/11. See the ledger and [team guide](docs/planning/TEAM_START_HERE.md) for dependencies and start gates. A completed prerequisite does not itself authorize another task to start; Wageeh coordinates task-specific starts.
+| Tasks | Content | Status |
+|---|---|---|
+| V3-01 | Scope, shared contracts, setup | Completed |
+| V3-02, V3-03 | SQLite loading and business KPIs (Hamza) | Completed |
+| V3-04, V3-05 | Cleaning and EDA (Hasnaa) | Completed |
+| V3-06 to V3-09 | Delivery population, features, models, selection | Completed |
+| V3-10, V3-11 | UI shell, four pages, charts, form (Rana) | Completed |
+| V3-12, V3-13 | Application, analytics API, prediction endpoint | Completed |
+| V3-14 | Integration and end-to-end reconciliation | Done |
+| V3-15 | Verification record, report, demonstration | Not started |
+| V3-16 | Optional review sentiment and delay-complaint analyzer (not MVP) | Done, with documented limitations; instructor confirmation not recorded |
+| V3-17 | Delivery Promise Calibrator (retrospective planning aid) | Done |
 
-The team leader reports instructor approval of the simplified V3 scope; no written evidence has been supplied and the report is not independently verified here. V3-01 and Shared Contracts v1 are recorded completed/frozen under delegated team-lead approval. This is not a claim of individual written contract acknowledgements or verified teammate setup.
+The team leader reports instructor approval of the simplified V3 scope; no written evidence has been supplied and the report is not independently verified here. V3-01 and Shared Contracts v1 are recorded completed/frozen under delegated team-lead approval.
+
+## Architecture
+
+```
+data/raw/*.csv (local, ignored)
+ ├─ src/data        cleaning and EDA ─────────────┐
+ ├─ src/sql         SQLite and business KPIs ─────┤
+ ├─ src/analytics   promise calibration ──────────┼─► data/processed/*.csv ─┐
+ ├─ src/ml          delivery features and models ─┴─► models/local/ ────────┤
+ └─ src/ml (nlp_*)  optional review model ──────────► models/local/ ────────┤
+                                                                            ▼
+                      src/app (FastAPI): JSON API + Jinja2 pages (templates/, static/)
+                      /  ·  /sales  ·  /delivery  ·  /predict
+```
+
+The application only reads generated files; it never recalculates KPIs or substitutes sample values. When a file or model is missing it says so. Delivery prediction and review analysis are independent: review text never feeds the delivery model.
+
+## Setup and run
+
+Python 3.10 and the nine Olist CSV files in `data/raw/` are required. After the one-time build steps in the [run guide](docs/app/README.md#run-from-raw-data):
+
+```sh
+.venv/bin/python -m uvicorn src.app.main:app
+```
+
+Then open <http://127.0.0.1:8000>. A fresh clone has no data or models, so pages show an unavailable state until the build steps have run.
+
+## Tests
+
+```sh
+.venv/bin/python -m pytest
+```
+
+468 tests pass with the local data built and PyTorch installed. See the [run guide](docs/app/README.md#tests) for what changes without them, and its [open items](docs/app/README.md#open-items) for known limitations.
 
 ## Data and scientific limits
 
-The target is retrospective and conditional on eligible delivered orders. Historical snapshots cannot establish complete follow-up or prove every predictor was available at purchase time. The model is not an all-order live risk estimate, and no causal or production-readiness claim is made. Instructor approval provenance, dataset acquisition, and remaining limitations are documented in the V3 plan and kickoff record.
+The target is retrospective and conditional on eligible delivered orders. Historical snapshots cannot establish complete follow-up or prove every predictor was available at purchase time. The model is not an all-order live risk estimate, performs weakly on the held-out period, and no causal or production-readiness claim is made. Instructor approval provenance, dataset acquisition, and remaining limitations are documented in the V3 plan and kickoff record.
 
-Original datasets, generated outputs, local databases, trained model files, credentials, and local environments remain outside Git. The dataset is acquired separately; this repository does not redistribute it. Check the [V3 setup gates](docs/planning/v3/V3-01_CONTRACT_FREEZE_AND_KICKOFF.md) before beginning an authorized task.
+Original datasets, generated outputs, local databases, trained model files, credentials, and local environments remain outside Git. The dataset is acquired separately; this repository does not redistribute it. See the [V3 setup gates](docs/planning/v3/V3-01_CONTRACT_FREEZE_AND_KICKOFF.md) for dataset acquisition.
 
 ## Historical V2.2 and audit records
 

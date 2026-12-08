@@ -245,10 +245,16 @@
                         throw new Error("Unexpected response shape");
                     }
 
-                    if (body.series.length === 0) {
+                    // category-item-value?period=all returns every period (Shared Contracts §6),
+                    // so keep only the rows of the selected one. Delivery rows are one per month.
+                    const series = chart.dataset.chart === "category-value"
+                        ? body.series.filter((row) => row.period === select.value)
+                        : body.series;
+
+                    if (series.length === 0) {
                         showMessage(chart, "No data is available for the selected period.");
                     } else {
-                        await draw(chart, Plotly, body.series);
+                        await draw(chart, Plotly, series);
                     }
                 } catch {
                     showMessage(chart, "This period could not be loaded. Try again later.");

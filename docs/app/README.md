@@ -1,29 +1,100 @@
-# FastAPI analytics backend (V3-12)
+# Olist Intelligence application: run and integration guide
 
-This backend serves the frozen V3-12 read-only analytics API and the V3-13 prediction endpoint, plus server-rendered page contexts. It does not calculate or replace Hamza's KPIs, substitute test fixtures when producer files are absent, or contain Rana's finished UI/browser interaction.
+One FastAPI application serves four server-rendered pages and a JSON API over locally generated files. Integration (V3-14) was verified on 2026-12-08; the results and the open items are recorded below.
 
-## Environment and startup
+## Run from raw data
 
-Use Python 3.10.20. Install the app/runtime dependencies into the project environment with:
+Requirements: Python 3.10 (verified with 3.10.20) and the nine Olist CSV files, with their original names, in `data/raw/`. The dataset is acquired separately from [Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce). Run every command from the repository root.
 
 ```sh
-.venv/bin/python -m pip install -r requirements-app.txt
-.venv/bin/python -m uvicorn src.app.main:app --reload
+python3.10 -m venv .venv
+.venv/bin/python -m pip install -r requirements-app.txt -r scripts/audit/requirements.txt
 ```
 
-TestClient tests use only explicitly synthetic temporary CSV fixtures. The current local environment was verified with FastAPI 0.162.5, Starlette 1.7.0, Pydantic 2.14.3, Jinja2 3.1.6, HTTPX 0.28.1 and Uvicorn 0.54.0. The producer files are expected under ignored `data/processed/`; the four authentic files were absent during V3-12 implementation, so live producer integration is pending.
+Build the analytics files, in this order:
 
-## Routes and data states
+```sh
+.venv/bin/python -m src.data.clean_eda
+.venv/bin/python -m src.data.eda
+.venv/bin/python -m src.sql.load_sqlite
+.venv/bin/python -m src.sql.business_kpis
+.venv/bin/python -m src.analytics.promise_calibration
+```
 
-`GET /health` returns exactly `{"status":"ok"}` and does not indicate model readiness. The JSON routes include the five read-only analytics/chart endpoints in Shared Contracts and `POST /api/v1/predict`. The four HTML routes (`/`, `/sales`, `/delivery`, `/predict`) render Jinja2 on the server. Period parameters accept `all` or a real `YYYY-MM` calendar month; invalid values return 422 `INVALID_PERIOD`.
+Build the delivery model, in this order:
 
-A missing authoritative source yields HTTP 503 `DATA_UNAVAILABLE` from the relevant JSON endpoint. Pages stay HTTP 200, preserve other available sources, and set `data_state="unavailable"` with a safe message when one or more files are missing. Existing malformed or contract-incompatible data yields HTTP 500 `DATA_INVALID`; internal paths/details are not returned. Empty chart files are not replaced with values. No synthetic fixture is read by production services.
+```sh
+.venv/bin/python -m src.ml.build_delivery_population
+.venv/bin/python -m src.ml.features
+.venv/bin/python -m src.ml.split
+.venv/bin/python -m src.ml.train_classical
+.venv/bin/python -m src.ml.train_mlp
+```
 
-## V3-13 prediction endpoint and Rana handoff
+Optional review analyzer (V3-16). Without it the rest of the app works and `POST /api/v1/analyze-review` returns 503:
 
-`POST /api/v1/predict` accepts only the frozen request fields: source-naive `purchase_timestamp` in exact `YYYY-MM-DDTHH:MM:SS` form, real `estimated_delivery_date` in `YYYY-MM-DD` form on or after the purchase calendar date, uppercase Brazilian `customer_state` from the Shared Contracts enum (including `PR`), and a nonempty `items` array. Each item is exactly one row with finite, nonnegative JSON-number fields `price` and `freight_value`. Unknown fields are rejected. Item count is the number of array elements; no quantity, order/customer/product/seller identifiers, final status, reviews, payments, or actual outcomes are accepted. The API sends these validated raw values to the same `src/ml/features.py::derive_model_features` function used by historical feature construction, then calls the V3-09 `predict_one` interface.
+```sh
+.venv/bin/python -m pip install -r requirements-nlp.txt
+.venv/bin/python -m src.ml.train_nlp_reviews
+```
 
-The successful response exposes only `prediction` (`late|on_time`), `probability_late` (finite number from 0 to 1), SHA-256-derived `model_version`, and the academic-use `notice`. The threshold and artifact details are not returned. The example below is **synthetic only** and is not a measured model output:
+Start the app and open <http://127.0.0.1:8000>:
+
+```sh
+.venv/bin/python -m uvicorn src.app.main:app
+```
+
+All outputs go to `data/processed/`, `data/local/` and `models/local/`, which Git ignores.
+
+### Rebuilding the delivery model
+
+The model steps are meant to run once per checkout. The selection manifest pins the checksums of the V3-08 and V3-09 outputs, so:
+
+- running `train_classical` again makes `POST /api/v1/predict` return 503 `MODEL_UNAVAILABLE`;
+- `train_mlp` refuses to overwrite its earlier outputs.
+
+To rebuild on purpose, remove `data/processed/v3_09_mlp_metrics.json`, `data/processed/v3_09_model_selection.json` and `models/local/v3_09_mlp/`, then run `train_classical` and `train_mlp`. Do this only if you mean to replace the frozen selection. Setup never needs `train_mlp --evaluate-test-once`: the one-time test result is already recorded in [model comparison](../ml/model_comparison.md).
+
+## Tests
+
+```sh
+.venv/bin/python -m pytest
+```
+
+With the data built and PyTorch installed: **468 passed**. Without them:
+
+| Missing | Effect |
+|---|---|
+| `data/processed/t00/` (fresh clone) | 2 tests in `tests/audit` fail until `.venv/bin/python -B scripts/audit/run.py` has been run |
+| PyTorch | the NLP model tests are skipped |
+| Node.js | the 3 chart period-selector tests are skipped |
+
+## Routes
+
+| Route | Source |
+|---|---|
+| `GET /`, `/sales`, `/delivery`, `/predict` | server-rendered pages |
+| `GET /health` | `{"status":"ok"}`; says nothing about model readiness |
+| `GET /api/v1/analytics/summary?period=` | `sql_kpis.csv` |
+| `GET /api/v1/analytics/delivery-monthly?period=` | `sql_kpis.csv`, delay-rate rows |
+| `GET /api/v1/analytics/category-item-value?period=` | `sql_category_item_value.csv` |
+| `GET /api/v1/analytics/promise-calibration?target=` | `promise_calibration.csv`; `target` is 0.80, 0.90 or 0.95 |
+| `GET /api/v1/charts/category-item-counts` | `eda_category_item_counts.csv` |
+| `GET /api/v1/charts/item-price-distribution` | `eda_item_price_distribution.csv` |
+| `POST /api/v1/predict` | selected delivery model |
+| `POST /api/v1/analyze-review` | local review model (optional) |
+
+`period` is `all` or a real `YYYY-MM` month; other values return 422 `INVALID_PERIOD`. For `category-item-value`, `all` returns every period, including the `all` rows; the Sales page keeps only the selected one. OpenAPI documentation is at `/docs`. The full contracts are in [Shared Contracts](../planning/v3/SHARED_CONTRACTS.md).
+
+### Missing or invalid data
+
+A missing source file gives 503 `DATA_UNAVAILABLE` from its API route. Pages stay HTTP 200 and show an unavailable state. A malformed or contract-breaking file gives 500 `DATA_INVALID` without internal paths. A missing or checksum-mismatched model gives 503 `MODEL_UNAVAILABLE`. No fixture or synthetic value is ever substituted.
+
+## Delivery prediction
+
+`POST /api/v1/predict` accepts only `purchase_timestamp` (`YYYY-MM-DDTHH:MM:SS`, no timezone), `estimated_delivery_date` (`YYYY-MM-DD`, not before the purchase date), `customer_state` (Brazilian UF) and a non-empty `items` array of `price` and `freight_value`. Anything else returns 422 `INVALID_INPUT`. The request passes through the same `src/ml/features.py::derive_model_features` used to build the training rows. The response holds `prediction`, `probability_late`, `model_version` (SHA-256 of the artifact) and an academic-use `notice`.
+
+Synthetic example, not a measured result:
 
 ```json
 {
@@ -34,34 +105,66 @@ The successful response exposes only `prediction` (`late|on_time`), `probability
 }
 ```
 
-```json
-{
-  "prediction": "late",
-  "probability_late": 0.62,
-  "model_version": "synthetic-example-version",
-  "notice": "Retrospective academic estimate conditional on historically eligible delivered orders. It is not validated for live all-order predictions, and probability calibration has not been established."
-}
-```
+## Templates
 
-All request validation and canonical feature-input errors return HTTP 422 `{"detail":"Invalid prediction request","code":"INVALID_INPUT"}`. Missing, checksum-mismatched, or incompatible verified model artifacts return HTTP 503 `{"detail":"Model artifact is unavailable","code":"MODEL_UNAVAILABLE"}`. No fallback model or synthetic score is produced; unexpected software failures remain server errors. Rana owns the browser form and should show a loading state during submission, display `late`/`on_time` with the returned probability and notice on success, show a safe correction message for `INVALID_INPUT`, and an unavailable state for `MODEL_UNAVAILABLE`. The backend does not add prediction JavaScript or redesign the page.
+Pages use `templates/pages/{overview,sales,delivery,predict}.html` and `static/`. The neutral templates in `src/app/templates/backend_fallback/` are used only if a page template is missing. Templates and browser code never read data files.
 
-Real predictions require the ignored local selection manifest `data/processed/v3_09_model_selection.json`, its validation/provenance files, and the checksum-matching selected joblib artifact at the manifest's repository-relative path under `models/local/`. `src/ml/inference.py` verifies the manifest, candidate, feature order, artifact SHA-256, fitted pipeline interface, and frozen threshold before inference. A fresh Git clone does not contain these ignored files and therefore returns `MODEL_UNAVAILABLE` until they are separately and safely supplied. No model binary or generated manifest is included in Git.
+## V3-14 verification record (2026-12-08)
 
-## Rana template handoff
+### From-scratch rebuild
 
-Wageeh owns the page handlers, template context construction, services, and API routes. When Rana's templates are present, the app loads these exact paths:
+A clean export of the repository plus the nine raw files was built with the commands above, in an environment holding only the declared requirements and their dependencies (assembled from locally installed packages; nothing was re-downloaded from PyPI).
 
-- `templates/pages/overview.html`
-- `templates/pages/sales.html`
-- `templates/pages/delivery.html`
-- `templates/pages/predict.html`
+- The analytics CSVs, delivery population, features and splits were byte-identical to the working copy.
+- The delivery model artifact had the same SHA-256. The metric files differed only in run times, timestamps, the hashes derived from them, and the last digit of one Random Forest threshold.
+- The review model retrained to the same `model_version` and identical metrics.
+- 468 tests passed.
 
-Until then, the neutral temporary templates are `src/app/templates/backend_fallback/{overview,sales,delivery,predict}.html`; they visibly identify themselves as backend fallbacks and are separate from Rana's owned template paths. Rana templates receive `request`, `page_urls` (`overview:/`, `sales:/sales`, `delivery:/delivery`, `predict:/predict`), `asset_prefix="/static"`, `data_state`, nullable `message`, and page-specific context: Overview `period,kpis`; Sales `period,category_item_value,category_item_counts,item_price_distribution`; Delivery `period,kpis,delivery_monthly`; Prediction `request_schema,notice,result,error` (`result` and `error` start null; Rana's browser interaction owns their post-response state). Each chart value is `{definition_version,series}`. The source files and JSON routes are mapped in Shared Contracts; templates never read files directly.
+### Reconciliation
 
-Static assets are served from the repository `static/` directory only when it exists. Rana's browser interactions remain her responsibility: Sales period changes consume `GET /api/v1/analytics/category-item-value`, Delivery period changes consume `GET /api/v1/analytics/delivery-monthly`, and her prediction form consumes the V3-13 `POST /api/v1/predict`. The backend adds no prediction JavaScript.
+Values were recomputed independently from the raw CSVs, then compared with the producer CSVs, every API response (all 26 period values) and the rendered pages. **2,666 checks, 0 mismatches**, on both the working copy and the rebuild.
 
-## Current integration limits
+| Page | Reconciled against | All-period values |
+|---|---|---|
+| `/` | `sql_kpis.csv` | 99,441 orders; 96,096 unique customers; 96,478 delivered; item value BRL 13,221,498.11; freight BRL 2,198,275.64; total BRL 15,419,773.75 |
+| `/sales` | `sql_category_item_value.csv`, `eda_*.csv` | category values sum to the item-value KPI in every period; 72 categories; 6 price bins |
+| `/delivery` | `sql_kpis.csv`, `promise_calibration.csv` | delay rate 6.8% (6,534 late of 96,470 eligible); 25 months; 27 states in the promise table |
+| `/predict` | local model artifacts | 300 historical orders: API probability and label equal the fitted pipeline's output on the training feature rows; review API equals direct inference on 4 invented sentences |
 
-Hamza's `sql_kpis.csv` and `sql_category_item_value.csv`, and Hasnaa's `eda_category_item_counts.csv` and `eda_item_price_distribution.csv` were not present during implementation. The V3-12 backend foundation is accepted and its ledger status is Completed; its tests establish analytics contract behavior with synthetic fixtures only. V3-13 prediction-route changes are under review. Authentic producer/UI integration remains deferred to V3-14.
+The delay numerator and denominator also match the independent V3-06 labels in every period. Unit and population strings in `sql_kpis.csv` agree with the definitions in Shared Contracts §4. The service enforces them only for the delay rate, because the contract does not fix the other literal strings.
 
-V3-14 integration acceptance checks: (1) validate the actual Hamza KPI and category CSVs against the frozen schemas; (2) compare each KPI's unit, population, and business definition with the authoritative contract, without inventing unstated literal strings; (3) validate Hasnaa's actual EDA outputs; (4) replace these fallback templates with Rana's approved templates; and (5) run authentic local end-to-end integration tests. A nonblocking V3-12 review observation is that the service does not enforce exact unit/population strings for most non-delay KPIs; resolve this through the V3-14 comparison against the frozen contract, not new assumptions.
+### Browser check
+
+All four pages were exercised on desktop and at 375 px width: charts drawn, period selectors, delivery prediction form and review analyzer.
+
+### Defects found and fixed
+
+1. **Missing runtime dependencies.** `requirements-app.txt` omitted pandas, NumPy, scikit-learn and joblib, so a fresh install could not import the app. All four are now pinned.
+2. **Sales period selector.** Returning to "All periods" after choosing a month showed "No plottable data". `static/js/charts.js` now draws only the rows of the selected period. Covered by `tests/ui/test_chart_period_selector.py`.
+
+## Open items
+
+Delivery model:
+
+- **Weak on later data.** On the held-out test period, precision was 0.066 and recall 0.710 at the frozen threshold of 0.036, and 48% of orders were labelled late although 4.4% were. Average precision was 0.079 and ROC-AUC 0.672. Present it as an academic experiment, not a usable alert. The `/predict` page does not show these figures.
+- Probability calibration has not been established.
+
+Review analyzer (V3-16, optional):
+
+- Instructor confirmation of this extension is not recorded (Master Plan §16 item 7).
+- No human spot-check of the complaint labels has been done; the 200-review audit was AI-assisted. A reviewer can use `models/local/nlp_reviews/label_audit_seed2026.csv`, which exists only on the machine where the audit ran and is not rebuilt by training.
+- Negated delays ("nunca atrasou") are often flagged as complaints: only 30 of 28,381 training reviews negate a delay word.
+- Neutral sentiment is weak (F1 0.19). See the [model card](../ml/nlp_review_model.md).
+
+Application and presentation:
+
+- Bootstrap and Plotly load from public CDNs. Without internet the pages lose styling and charts.
+- The "Selected period" badge on `/sales` and `/delivery` does not follow the period selector, and the delivery KPI cards always show all periods.
+- Sales has no sales-over-time chart; time is explored through the period selector.
+- The monthly delay chart includes very small months (September 2016: 1 late of 1 order, shown as 100%), which stretches the axis.
+
+Project:
+
+- V3-15 (verification record, report, demo rehearsal) has not started.
+- Written evidence of instructor approval for the V3 scope has not been supplied (Master Plan §16 item 1).
+- Setup on teammates' machines has not been verified.
