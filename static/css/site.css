@@ -430,6 +430,53 @@ main:focus {
     font-size: 0.8125rem;
 }
 
+/* Review analyzer (optional extension) */
+.review-analyzer {
+    margin-top: 3rem;
+}
+
+.sentiment-badge {
+    display: inline-block;
+    margin-bottom: 1rem;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+.sentiment-positive {
+    background: var(--sage-light);
+    color: var(--deep-olive);
+}
+
+.sentiment-neutral {
+    background: var(--off-white);
+    border: 1px solid var(--input-border);
+    color: var(--text-main);
+}
+
+.sentiment-negative {
+    background: var(--orange-light);
+    color: var(--orange-text);
+}
+
+.token-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.token-chip {
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: rgba(217, 119, 69, calc(var(--token-weight, 0) * 0.45));
+    color: var(--deep-olive);
+    overflow-wrap: anywhere;
+}
+
 @media (min-width: 992px) {
     .sticky-result {
         position: sticky;

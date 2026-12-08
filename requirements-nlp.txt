@@ -1,0 +1,7 @@
+# V3-16 optional NLP review extension; validated with Python 3.10.20 on macOS arm64 (CPU).
+# The web app runs without these: POST /api/v1/analyze-review then returns 503 MODEL_UNAVAILABLE.
+# Use together with requirements-app.txt.
+torch==2.14.1
+numpy==2.2.6
+pandas==2.3.3
+scikit-learn==1.7.2
